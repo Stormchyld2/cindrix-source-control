@@ -5,11 +5,12 @@ import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 export const { chromium } = require('playwright');
 
 export const ROOT = process.env.E2E_ROOT ?? '/tmp/e2e';
-export const REPO = path.resolve(new URL('../..', import.meta.url).pathname);
+export const REPO = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const exe = process.platform === 'win32' ? '.exe' : '';
 export const DEV = process.env.SC_DEVSERVER ?? path.join(REPO, 'target', 'debug', 'sc-devserver' + exe);
 
