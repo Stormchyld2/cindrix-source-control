@@ -53,7 +53,8 @@ fn full_local_workflow_through_the_service_and_restart_persistence() {
 fn clone_open_and_no_automatic_publication() {
     let t = t(); let s = svc(&t, None);
     let bare = t.work.join("o.git");
-    assert!(std::process::Command::new("git").args(["init", "--bare", "--initial-branch=main"]).arg(&bare).status().unwrap().success());
+    let o = std::process::Command::new("git").args(["init", "--bare", "--initial-branch=main"]).arg(&bare).output().unwrap();
+    assert!(o.status.success(), "git init --bare failed: {} / {}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
     let dest = t.work.join("clone");
     let m = ok(&s, "mapping.clone", json!({ "url": bare.to_string_lossy(), "dest": dest.to_string_lossy() }));
     let id = m["mapping"]["id"].as_str().unwrap();

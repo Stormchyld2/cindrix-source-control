@@ -41,7 +41,7 @@ jobs:
       - name: Frontend checks
         run: pnpm check; if ($LASTEXITCODE) { exit $LASTEXITCODE }; pnpm test; if ($LASTEXITCODE) { exit $LASTEXITCODE }; pnpm build
       - name: Rust tests on native Windows (real Git, real Credential Manager)
-        run: cargo test --workspace --locked -- --include-ignored
+        run: cargo test --workspace --locked --no-fail-fast -- --include-ignored
       - name: Build portable executable
         run: pnpm tauri build --no-bundle
       - name: Build dev bridge for e2e
