@@ -12,7 +12,7 @@ fn strategy(a: &Args, default: &str) -> PullStrategy {
 
 impl Service {
     pub(crate) fn repo_op(&self, op: &str, a: &Args, c: CancelToken) -> Res {
-        let network = matches!(op, "repo.fetch" | "repo.pull" | "repo.push" | "repo.sync" | "repo.push_tag");
+        let network = matches!(op, "repo.fetch" | "repo.pull" | "repo.push" | "repo.sync" | "repo.push_tag" | "repo.remote_tags");
         let r = self.open_repo(a, c, network)?;
         let (prefs, _) = { let (s, w) = self.settings()?; (s.preferences, w) };
         match op {
@@ -75,6 +75,7 @@ impl Service {
             "repo.add_remote" => { r.add_remote(&a.s("name")?, &a.s("url")?)?; Ok(json!({ "ok": true })) }
             "repo.set_remote_url" => { r.set_remote_url(&a.s("name")?, &a.s("url")?, a.b("confirmed"))?; Ok(json!({ "ok": true })) }
             "repo.tags" => j(r.tags()?),
+            "repo.remote_tags" => j(r.remote_tags(&a.os("remote").unwrap_or_else(|| "origin".into()))?),
             "repo.create_tag" => { r.create_tag(&a.s("name")?, a.os("target").as_deref(), &a.s("message")?)?; Ok(json!({ "ok": true })) }
             "repo.delete_tag" => { r.delete_tag(&a.s("name")?, a.b("confirmed"))?; Ok(json!({ "ok": true })) }
             "repo.push_tag" => Ok(json!({ "output": r.push_tag(&a.os("remote").unwrap_or_else(|| "origin".into()), &a.s("name")?)? })),

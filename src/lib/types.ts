@@ -1,0 +1,66 @@
+// Domain types mirroring the Rust service (serde output). Keep in sync with crates/*.
+export type ChangeKind = 'modified' | 'added' | 'deleted' | 'renamed' | 'copied' | 'type_changed' | 'untracked' | 'conflicted' | 'none';
+export interface FileChange { path: string; orig_path: string | null; staged: ChangeKind; unstaged: ChangeKind; conflicted: boolean }
+export interface Remote { name: string; fetch_url: string; push_url: string }
+export interface CommitSummary { sha: string; short: string; author: string; email: string; date_iso: string; subject: string; refs: string[]; parents: string[] }
+export interface RepoStatus {
+  branch: string | null; detached: boolean; head_oid: string | null; upstream: string | null; ahead: number; behind: number;
+  counts_from_last_fetch: boolean; upstream_gone: boolean; changes: FileChange[]; merge_in_progress: boolean; rebase_in_progress: boolean; clean: boolean;
+  identity: { name: string | null; email: string | null }; remotes: Remote[]; root: string; default_branch: string | null; last_commit: CommitSummary | null;
+}
+export type LineKind = 'context' | 'add' | 'del' | 'no_newline';
+export interface DiffLine { kind: LineKind; old_no: number | null; new_no: number | null; text: string }
+export interface Hunk { header: string; old_start: number; old_len: number; new_start: number; new_len: number; lines: DiffLine[] }
+export interface FileDiff { path: string; binary: boolean; additions: number; deletions: number; preamble: string; hunks: Hunk[] }
+export interface ChangedFile { path: string; status: string; additions: number | null; deletions: number | null }
+export interface CommitDetail { summary: CommitSummary; body: string; files: ChangedFile[] }
+export interface Branch { name: string; remote: boolean; current: boolean; upstream: string | null; ahead: number; behind: number; sha: string; subject: string; is_default: boolean }
+export interface Tag { name: string; sha: string; target: string; annotated: boolean; message: string; date_iso: string }
+export interface ConflictFile { path: string; binary: boolean; base: string | null; ours: string | null; theirs: string | null; working: string; eol: string }
+export interface MergeOutcome { fast_forward: boolean; already_up_to_date: boolean; message: string }
+export interface IgnorePreview { newly_ignored_untracked: string[]; tracked_but_matching: string[] }
+
+export interface MappingSummary {
+  id: string; display_name: string; local_path: string; remote_full_name: string | null; auto_open: boolean; last_opened: string | null;
+  exists: boolean; is_repo: boolean; branch?: string | null; detached?: boolean; upstream?: string | null; ahead?: number; behind?: number;
+  counts_stale?: boolean; changes?: number; clean?: boolean; merge_in_progress?: boolean; conflicts?: number; upstream_gone?: boolean;
+  remote_url?: string | null; github?: { owner: string; name: string };
+  last_commit?: { short: string; subject: string; date: string; author: string };
+}
+export interface RemoteRepo {
+  id: number; full_name: string; owner: string; name: string; private: boolean; is_template: boolean; default_branch: string;
+  html_url: string; clone_url: string; description: string | null; pushed_at: string | null; permission_push: boolean;
+}
+export interface RemoteRepoList { repos: RemoteRepo[]; fetched_at: number | null; stale: boolean; mapped: Record<string, string>; error?: { kind: string; detail?: unknown } }
+
+export interface Preferences {
+  theme: string; interface_scale: number; diff_view: 'side-by-side' | 'unified'; default_branch_name: string; workspace_location: string;
+  default_repo_view: 'list' | 'grid'; restore_last_workspace: boolean; check_updates: boolean; confirm_destructive: boolean; file_icons: boolean;
+  show_ahead_behind: boolean; auto_refresh: boolean; git_path: string | null; pull_strategy: 'merge' | 'rebase' | 'ff_only';
+  git_user_name: string; git_user_email: string; git_transport: 'app-token' | 'git-helper'; github_client_id: string; last_screen: string;
+}
+export interface GitInfo { installed: boolean; version?: string; path?: string; error?: string; remediation?: string }
+export interface AppInfo { version: string; git: GitInfo; credential_backend: string; credentials_secure: boolean; settings_path: string; settings_warning: string | null; os: string; arch: string }
+export interface GithubStatus {
+  connected: boolean; state: 'disconnected' | 'connected' | 'expired' | 'offline' | 'credential_missing' | 'rate_limited';
+  account?: { login: string; name: string | null; avatar_url: string | null; scopes: string[]; connected_at: string };
+  identity?: { user: { login: string }; scopes: string[]; fine_grained: boolean; rate_limit: { limit: number | null; remaining: number | null; reset: number | null }; notes: string[] };
+  message?: string; auth_storage?: string; reset?: number;
+}
+
+export interface Workflow { id: number; name: string; path: string; state: string }
+export interface WorkflowRun {
+  id: number; name: string | null; display_title: string | null; run_number: number; run_attempt: number | null; head_branch: string | null; head_sha: string;
+  event: string; status: string | null; conclusion: string | null; workflow_id: number; created_at: string; updated_at: string; run_started_at: string | null;
+  html_url: string; actor: { login: string } | null;
+}
+export interface Step { name: string; status: string; conclusion: string | null; number: number; started_at: string | null; completed_at: string | null }
+export interface Job { id: number; name: string; status: string; conclusion: string | null; started_at: string | null; completed_at: string | null; runner_name: string | null; labels: string[]; steps: Step[] }
+export interface Artifact { id: number; name: string; size_in_bytes: number; expired: boolean; expires_at: string | null; created_at: string | null }
+export interface DispatchInput { name: string; description: string; required: boolean; default: string | null; kind: string; options: string[] }
+export interface DispatchInfo { supports_dispatch: boolean; inputs: DispatchInput[] }
+export interface ReleaseAsset { id: number; name: string; size: number; download_count: number; content_type: string | null; state: string | null }
+export interface Release {
+  id: number; tag_name: string; name: string | null; body: string | null; draft: boolean; prerelease: boolean; target_commitish: string | null;
+  created_at: string | null; published_at: string | null; html_url: string; assets: ReleaseAsset[];
+}

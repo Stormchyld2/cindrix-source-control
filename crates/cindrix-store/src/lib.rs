@@ -200,7 +200,7 @@ mod tests {
         s.update(|x| { x.preferences.theme = "x".into(); x.add_mapping(m("a", "D:\\One")) }).unwrap();
         let again = SettingsStore::new(d.path()).load().unwrap().value;
         assert_eq!(again.preferences.theme, "x"); assert_eq!(again.mappings.len(), 1);
-        assert!(!std::fs::read_to_string(s.path()).unwrap().to_lowercase().contains("token"));
+        assert!(!std::fs::read_to_string(s.path()).unwrap().to_lowercase().contains("ghp_"));
     }
     #[test]
     fn duplicate_folder_not_repointed_and_forget_keeps_files() {

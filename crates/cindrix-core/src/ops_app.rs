@@ -25,6 +25,17 @@ impl Service {
                     "credentials_secure": self.cfg.creds.is_secure(), "settings_path": self.store.path().display().to_string(), "settings_warning": warn,
                     "os": std::env::consts::OS, "arch": std::env::consts::ARCH }))
             }
+            "app.check_path" => {
+                let p = PathBuf::from(a.s("path")?);
+                if !p.is_absolute() { return Ok(json!({ "valid": false, "reason": "Enter a full path such as D:\\Cindrix\\Project." })); }
+                let exists = p.exists();
+                let is_dir = p.is_dir();
+                let empty = is_dir && std::fs::read_dir(&p).map(|mut d| d.next().is_none()).unwrap_or(false);
+                let git = self.runner(c)?;
+                let is_repo = is_dir && Repo::open(&git, &p).is_ok();
+                let parent_ok = exists || p.parent().map(|x| x.is_dir()).unwrap_or(false);
+                Ok(json!({ "valid": true, "exists": exists, "is_dir": is_dir, "empty": empty, "is_repo": is_repo, "parent_exists": parent_ok }))
+            }
             "settings.get" => { let (s, w) = self.settings()?; Ok(json!({ "settings": s, "warning": w })) }
             "settings.update" => {
                 let patch = a.raw("preferences").cloned().ok_or_else(|| ApiError::invalid("missing preferences"))?;

@@ -1,0 +1,41 @@
+/* Cindrix design tokens — extracted from the owner-approved mockups (see docs/DESIGN.md). */
+:root {
+  --bg-app: #08131f;
+  --bg-sidebar: #06101c;
+  --bg-titlebar: #0a1523;
+  --bg-panel: #0c1927;
+  --bg-panel-2: #0f1f31;
+  --bg-raised: #132335;
+  --bg-input: #0a1727;
+  --bg-hover: #10253b;
+  --bg-selected: #0e2943;
+  --bg-nav-active: #005594;
+  --border: #1c2d42;
+  --border-strong: #314256;
+  --border-selected: #1d6fb8;
+  --text: #dfe0e3;
+  --text-strong: #f2f5f8;
+  --text-muted: #8fa0b3;
+  --text-faint: #62748a;
+  --primary: #0191f9;
+  --primary-hover: #26a3ff;
+  --primary-press: #0077d0;
+  --accent-cyan: #3a95bc;
+  --ok: #22b949;
+  --ok-bg: #0e3c24;
+  --warn: #f9bf1a;
+  --warn-bg: #3a3020;
+  --danger: #e5484d;
+  --danger-bg: #4e1d1f;
+  --diff-add-bg: #14462a;
+  --diff-add-gutter: #1a5a36;
+  --diff-del-bg: #4a212a;
+  --diff-del-gutter: #5d2a34;
+  --diff-hunk-bg: #152333;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --font-ui: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace;
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --focus: 0 0 0 2px #0191f9aa;
+}

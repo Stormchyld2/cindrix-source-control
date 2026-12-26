@@ -1,0 +1,127 @@
+import { api } from '../api';
+import { friendly, errKind } from '../errors';
+import { runtime } from '../host/runtime';
+import type { AppInfo, GithubStatus, MappingSummary, Preferences, RemoteRepoList, RepoStatus } from '../types';
+
+export type Screen = 'repositories' | 'changes' | 'history' | 'branches' | 'actions' | 'releases' | 'settings';
+export interface Toast { id: number; kind: 'success' | 'error' | 'info'; title: string; hint?: string; screen?: string }
+export interface BusyOp { id: string; label: string; cancellable: boolean }
+
+let seq = 1;
+
+class AppState {
+  ready = $state(false);
+  screen = $state<Screen>('repositories');
+  info = $state<AppInfo | null>(null);
+  prefs = $state<Preferences | null>(null);
+  gh = $state<GithubStatus | null>(null);
+  mappings = $state<MappingSummary[]>([]);
+  gitMissing = $state(false);
+  activeId = $state<string | null>(null);
+  status = $state<RepoStatus | null>(null);
+  statusError = $state<string | null>(null);
+  remoteList = $state<RemoteRepoList | null>(null);
+  toasts = $state<Toast[]>([]);
+  busy = $state<BusyOp[]>([]);
+  online = $state(true);
+  settingsWarning = $state<string | null>(null);
+  lastRefresh = $state<number>(0);
+  /** bumps whenever repository content changes so screens reload. */
+  rev = $state(0);
+
+  active = $derived(this.mappings.find((m) => m.id === this.activeId) ?? null);
+  changeCount = $derived(this.status?.changes.length ?? this.active?.changes ?? 0);
+  conflictCount = $derived(this.status?.changes.filter((c) => c.conflicted).length ?? 0);
+
+  private timer: ReturnType<typeof setInterval> | null = null;
+
+  async boot() {
+    this.online = typeof navigator === 'undefined' ? true : navigator.onLine;
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => { this.online = true; });
+      window.addEventListener('offline', () => { this.online = false; });
+      window.addEventListener('focus', () => { void this.refreshStatus(); });
+    }
+    await Promise.all([this.loadInfo(), this.refreshMappings()]);
+    void this.refreshGithub();
+    this.ready = true;
+    this.timer = setInterval(() => { if (this.prefs?.auto_refresh && document.visibilityState === 'visible' && !this.busy.length) void this.refreshStatus(); }, 5000);
+  }
+
+  async loadInfo() {
+    this.info = await api.app.info();
+    this.gitMissing = !this.info.git.installed;
+    const st = await api.app.settings();
+    this.prefs = st.settings.preferences; this.settingsWarning = st.warning ?? this.info.settings_warning;
+  }
+
+  async refreshGithub() {
+    try { this.gh = await api.github.status(); } catch (e) { this.gh = { connected: false, state: 'offline', message: friendly(e).title }; }
+  }
+
+  async refreshMappings() {
+    try {
+      const r = await api.mapping.list();
+      this.mappings = r.mappings;
+      this.gitMissing = !!r.git_missing;
+      if (this.activeId === null && this.prefs?.restore_last_workspace !== false) this.activeId = r.active;
+      if (this.activeId && !r.mappings.some((m) => m.id === this.activeId)) this.activeId = null;
+    } catch (e) { this.fail(e); }
+  }
+
+  /** Switch the active repository. The host may veto (unsaved edits) so work is never silently discarded. */
+  async setActive(id: string | null): Promise<boolean> {
+    if (id === this.activeId) return true;
+    const target = this.mappings.find((m) => m.id === id);
+    if (id && !(await runtime().host.confirmProjectSwitch(target?.display_name ?? ''))) return false;
+    this.activeId = id; this.status = null; this.statusError = null;
+    await api.mapping.setActive(id).catch(() => {});
+    await this.refreshStatus();
+    return true;
+  }
+
+  async refreshStatus() {
+    const id = this.activeId;
+    if (!id) { this.status = null; return; }
+    try {
+      const s = await api.repo.status(id);
+      if (id !== this.activeId) return;
+      this.status = s; this.statusError = null; this.lastRefresh = Date.now();
+    } catch (e) { this.statusError = friendly(e).title; this.status = null; }
+  }
+
+  /** Reload everything dependent on repository content. */
+  async changed() {
+    this.rev++;
+    await Promise.all([this.refreshStatus(), this.refreshMappings()]);
+  }
+
+  go(s: Screen) { this.screen = s; void api.app.updatePrefs({ last_screen: s }).catch(() => {}); }
+
+  toast(kind: Toast['kind'], title: string, hint?: string, screen?: string) {
+    const t = { id: seq++, kind, title, hint, screen };
+    this.toasts = [...this.toasts.slice(-3), t];
+    if (kind !== 'error') setTimeout(() => this.dismiss(t.id), 6000);
+  }
+  dismiss(id: number) { this.toasts = this.toasts.filter((t) => t.id !== id); }
+  fail(e: unknown) { const f = friendly(e); this.toast('error', f.title, f.hint, f.screen); return f; }
+
+  /** Run an operation with visible progress, optional cancellation, and truthful success/failure reporting. */
+  async run<T>(label: string, fn: (opId: string) => Promise<T>, o: { cancellable?: boolean; success?: string | ((r: T) => string); refresh?: boolean } = {}): Promise<T | undefined> {
+    const id = `op${seq++}`;
+    this.busy = [...this.busy, { id, label, cancellable: !!o.cancellable }];
+    try {
+      const r = await fn(id);
+      if (o.success) this.toast('success', typeof o.success === 'function' ? o.success(r) : o.success);
+      if (o.refresh !== false) await this.changed();
+      return r;
+    } catch (e) {
+      if (errKind(e) !== 'cancelled') this.fail(e); else this.toast('info', 'Cancelled', 'No changes were made by the cancelled step.');
+      await this.changed();
+      return undefined;
+    } finally { this.busy = this.busy.filter((b) => b.id !== id); }
+  }
+  cancel(id: string) { void runtime().bridge.cancel(id); }
+}
+
+export const app = new AppState();

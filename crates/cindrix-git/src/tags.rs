@@ -17,6 +17,14 @@ impl Repo {
             Some(Tag { name: f[0].into(), sha: f[1].into(), target: if annotated { f[2].into() } else { f[1].into() }, annotated, message: f[4].into(), date_iso: f[5].into() })
         }).collect())
     }
+    /// Tag names currently on the remote (requires network/auth). Peeled `^{}` entries are folded.
+    pub fn remote_tags(&self, remote: &str) -> Result<Vec<String>> {
+        validate_remote_name(remote)?;
+        let o = self.read_ok(&["ls-remote", "--tags", remote])?;
+        let mut v: Vec<String> = o.out().lines().filter_map(|l| l.split('\t').nth(1)).filter_map(|r| r.strip_prefix("refs/tags/")).map(|t| t.trim_end_matches("^{}").to_string()).collect();
+        v.sort(); v.dedup();
+        Ok(v)
+    }
     /// Create an annotated tag locally. Does not publish.
     pub fn create_tag(&self, name: &str, target: Option<&str>, message: &str) -> Result<()> {
         validate_ref_name(name)?;
