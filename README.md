@@ -2,7 +2,7 @@
 
 A proposed Windows desktop, offline-first, terminal-free graphical Git and GitHub management application, developed as a standalone reusable component for later integration into Cindrix Codex and potentially Cindrix Imprint.
 
-**Status:** Requirements documented; implementation not started or verified.
+**Status:** Implementation in progress and not accepted. Rust engine, service and Svelte UI exist with Linux and native Windows CI evidence; real GitHub (private remote) verification and packaged-GUI verification are still open. See [Acceptance matrix](docs/ACCEPTANCE-MATRIX.md), [Design](docs/DESIGN.md) and [Architecture](docs/ARCHITECTURE.md).
 
 **Authoritative functional specification:** [Full Source Control Specification](docs/SOURCE-CONTROL-SPECIFICATION.md). The complete requirements are retained there, not replaced by this overview.
 
