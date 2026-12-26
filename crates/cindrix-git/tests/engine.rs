@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 fn git() -> GitRunner { GitRunner::discover().expect("git installed") }
 
 struct Env { _d: tempfile::TempDir, root: PathBuf }
-fn env() -> Env { let d = tempfile::tempdir().unwrap(); let root = fs::canonicalize(d.path()).unwrap(); Env { _d: d, root } }
+fn env() -> Env { let d = tempfile::tempdir().unwrap(); let root = cindrix_git::simplify_path(&fs::canonicalize(d.path()).unwrap()); Env { _d: d, root } }
 
 fn ident(r: &Repo) {
     r.write(&["config", "user.name", "Test User"]).unwrap();
@@ -24,7 +24,7 @@ fn commit_all(r: &Repo, msg: &str) { r.stage_all().unwrap(); r.commit(&CommitOpt
 fn bare(e: &Env, name: &str) -> PathBuf {
     let p = e.root.join(name);
     let o = std::process::Command::new("git").args(["init", "--bare", "--initial-branch=main"]).arg(&p).output().unwrap();
-    assert!(o.status.success());
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     p
 }
 fn clone_of(e: &Env, url: &Path, name: &str) -> Repo {

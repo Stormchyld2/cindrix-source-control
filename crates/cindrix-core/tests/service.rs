@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 struct T { _d: tempfile::TempDir, data: PathBuf, work: PathBuf }
-fn t() -> T { let d = tempfile::tempdir().unwrap(); let root = fs::canonicalize(d.path()).unwrap(); let data = root.join("data"); let work = root.join("work"); fs::create_dir_all(&work).unwrap(); T { _d: d, data, work } }
+fn t() -> T { let d = tempfile::tempdir().unwrap(); let root = cindrix_git::simplify_path(&fs::canonicalize(d.path()).unwrap()); let data = root.join("data"); let work = root.join("work"); fs::create_dir_all(&work).unwrap(); T { _d: d, data, work } }
 fn svc(t: &T, gh: Option<&str>) -> Service {
     Service::new(ServiceConfig { data_dir: t.data.clone(), askpass_exe: PathBuf::from("askpass"), creds: Box::new(MemoryStore::default()),
         github_base: gh.map(|b| (b.to_string(), b.to_string())), app_version: "test".into() })

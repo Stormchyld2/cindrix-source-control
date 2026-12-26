@@ -101,3 +101,28 @@ mod tests {
         assert!(validate_remote_url("--upload-pack=x").is_err());
     }
 }
+
+/// Windows `canonicalize` returns verbatim (`\\?\C:\...`) paths, which Git and many tools mishandle.
+/// Strip the verbatim prefix when the plain form is equivalent. No-op on other platforms.
+pub fn simplify_path(p: &std::path::Path) -> std::path::PathBuf {
+    let s = p.to_string_lossy();
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") { return std::path::PathBuf::from(format!(r"\\{rest}")); }
+    if let Some(rest) = s.strip_prefix(r"\\?\") {
+        let b = rest.as_bytes();
+        if b.len() >= 2 && b[1] == b':' && b[0].is_ascii_alphabetic() { return std::path::PathBuf::from(rest); }
+    }
+    p.to_path_buf()
+}
+
+#[cfg(test)]
+mod simplify_tests {
+    use super::simplify_path;
+    use std::path::Path;
+    #[test]
+    fn strips_verbatim_prefix_only_for_drive_and_unc() {
+        assert_eq!(simplify_path(Path::new(r"\\?\C:\a\b")), Path::new(r"C:\a\b"));
+        assert_eq!(simplify_path(Path::new(r"\\?\UNC\srv\sh\a")), Path::new(r"\\srv\sh\a"));
+        assert_eq!(simplify_path(Path::new(r"\\?\Volume{1}\a")), Path::new(r"\\?\Volume{1}\a"));
+        assert_eq!(simplify_path(Path::new("/tmp/x")), Path::new("/tmp/x"));
+    }
+}

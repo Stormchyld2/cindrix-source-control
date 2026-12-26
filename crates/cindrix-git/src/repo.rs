@@ -31,7 +31,7 @@ impl Repo {
             return Err(GitError::NotARepository(path.display().to_string()));
         }
         let top = PathBuf::from(o.out().trim());
-        let root = std::fs::canonicalize(&top).unwrap_or(top);
+        let root = crate::validate::simplify_path(&std::fs::canonicalize(&top).unwrap_or(top));
         Ok(Self::from_root(git, root))
     }
     pub(crate) fn from_root(git: &GitRunner, root: PathBuf) -> Repo {
@@ -71,7 +71,7 @@ impl Repo {
         let p = self.root.join(rel);
         // Reject symlink escapes for existing parents.
         if let Some(parent) = p.parent() {
-            if let Ok(c) = std::fs::canonicalize(parent) {
+            if let Ok(c) = std::fs::canonicalize(parent).map(|c| crate::validate::simplify_path(&c)) {
                 if !c.starts_with(&self.root) {
                     return Err(GitError::Invalid(format!("path resolves outside the repository: {rel}")));
                 }
