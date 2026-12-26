@@ -41,6 +41,10 @@ pub struct Preferences {
     pub pull_strategy: String,
     pub git_user_name: String,
     pub git_user_email: String,
+    /// `app-token`: Git transport uses the stored GitHub token via an askpass helper; `git-helper`: native credential helper / SSH only.
+    pub git_transport: String,
+    pub github_client_id: String,
+    pub last_screen: String,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -48,7 +52,7 @@ impl Default for Preferences {
             theme: "dark-cindrix".into(), interface_scale: 100, diff_view: "side-by-side".into(), default_branch_name: "main".into(),
             workspace_location: String::new(), default_repo_view: "list".into(), restore_last_workspace: true, check_updates: false,
             confirm_destructive: true, file_icons: true, show_ahead_behind: true, auto_refresh: true, git_path: None,
-            pull_strategy: "merge".into(), git_user_name: String::new(), git_user_email: String::new(),
+            pull_strategy: "merge".into(), git_user_name: String::new(), git_user_email: String::new(), git_transport: "app-token".into(), github_client_id: String::new(), last_screen: "repositories".into(),
         }
     }
 }

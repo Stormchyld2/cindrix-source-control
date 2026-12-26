@@ -1,0 +1,100 @@
+use crate::args::Args;
+use crate::error::ApiError;
+use crate::service::{Res, Service};
+use cindrix_git::*;
+use serde_json::{json, Value};
+
+fn j<T: serde::Serialize>(v: T) -> Res { Ok(serde_json::to_value(v)?) }
+
+fn strategy(a: &Args, default: &str) -> PullStrategy {
+    match a.os("strategy").unwrap_or_else(|| default.to_string()).as_str() { "rebase" => PullStrategy::Rebase, "ff_only" | "ff-only" => PullStrategy::FastForwardOnly, _ => PullStrategy::Merge }
+}
+
+impl Service {
+    pub(crate) fn repo_op(&self, op: &str, a: &Args, c: CancelToken) -> Res {
+        let network = matches!(op, "repo.fetch" | "repo.pull" | "repo.push" | "repo.sync" | "repo.push_tag");
+        let r = self.open_repo(a, c, network)?;
+        let (prefs, _) = { let (s, w) = self.settings()?; (s.preferences, w) };
+        match op {
+            "repo.status" => {
+                let st = r.status()?;
+                let (n, e) = r.identity();
+                let mut v = serde_json::to_value(&st)?;
+                v["identity"] = json!({ "name": n, "email": e });
+                v["remotes"] = json!(r.remotes()?);
+                v["root"] = json!(r.root.display().to_string());
+                v["default_branch"] = json!(r.default_branch());
+                v["last_commit"] = json!(r.log(&LogQuery { limit: 1, ..Default::default() })?.into_iter().next());
+                Ok(v)
+            }
+            "repo.stage" => { if a.b("all") { r.stage_all()? } else { r.stage(&a.strs("paths"))? } Ok(json!({ "ok": true })) }
+            "repo.unstage" => { if a.b("all") { r.unstage_all()? } else { r.unstage(&a.strs("paths"))? } Ok(json!({ "ok": true })) }
+            "repo.discard" => { r.discard(&a.strs("paths"), a.b("confirmed"))?; Ok(json!({ "ok": true })) }
+            "repo.diff" => {
+                let src = match a.s("source")?.as_str() { "staged" => DiffSource::Staged, "head" => DiffSource::WorkingVsHead, _ => DiffSource::Unstaged };
+                j(r.diff_file(&a.s("file")?, src)?)
+            }
+            "repo.apply_hunk" => { r.apply_hunk(&a.s("file")?, a.u("hunk")? as usize, &a.usizes("lines"), a.b("unstage"))?; Ok(json!({ "ok": true })) }
+            "repo.commit" => {
+                let (n, e) = (a.os("author_name").or_else(|| Some(prefs.git_user_name.clone()).filter(|s| !s.is_empty() && r.identity().0.is_none())),
+                              a.os("author_email").or_else(|| Some(prefs.git_user_email.clone()).filter(|s| !s.is_empty() && r.identity().1.is_none())));
+                j(r.commit(&CommitOptions { message: a.s("message")?, author_name: n, author_email: e })?)
+            }
+            "repo.log" => {
+                let q = LogQuery { rev: a.os("rev"), skip: a.ou("skip").unwrap_or(0) as usize, limit: a.ou("limit").unwrap_or(100) as usize, search: a.os("search"), author: a.os("author"), since: a.os("since"), path: a.os("path") };
+                Ok(json!({ "commits": r.log(&q)?, "total": r.commit_count(q.rev.as_deref())? }))
+            }
+            "repo.commit_detail" => j(r.commit_detail(&a.s("sha")?)?),
+            "repo.commit_file_diff" => j(r.commit_file_diff(&a.s("sha")?, &a.s("file")?)?),
+            "repo.file_content" => {
+                let rev = a.os("rev").unwrap_or_default();
+                let bytes = r.file_bytes(&rev, &a.s("file")?)?;
+                let binary = bytes.iter().take(8000).any(|b| *b == 0);
+                Ok(json!({ "binary": binary, "size": bytes.len(), "text": if binary { Value::Null } else { json!(String::from_utf8_lossy(&bytes[..bytes.len().min(2_000_000)])) }, "truncated": bytes.len() > 2_000_000 }))
+            }
+            "repo.file_history" => Ok(json!({ "commits": r.log(&LogQuery { path: Some(a.s("file")?), limit: 100, ..Default::default() })? })),
+            "repo.restore_preview" => j(r.restore_preview(&a.s("rev")?, &a.s("file")?)?),
+            "repo.restore" => { r.restore_file(&a.s("rev")?, &a.s("file")?, a.b("confirmed"))?; Ok(json!({ "ok": true })) }
+            "repo.revert" => { r.revert_commit(&a.s("sha")?)?; Ok(json!({ "ok": true })) }
+            "repo.branches" => j(r.branches()?),
+            "repo.create_branch" => { r.create_branch(&a.s("name")?, a.os("start").as_deref(), a.b("switch"))?; Ok(json!({ "ok": true })) }
+            "repo.switch" => { r.switch_branch(&a.s("name")?)?; Ok(json!({ "ok": true })) }
+            "repo.delete_branch" => { r.delete_branch(&a.s("name")?, a.b("force"), a.b("confirmed"))?; Ok(json!({ "ok": true })) }
+            "repo.set_upstream" => { r.set_upstream(&a.s("branch")?, &a.s("upstream")?)?; Ok(json!({ "ok": true })) }
+            "repo.merge" => j(r.merge(&a.s("branch")?, a.b("allow_dirty"))?),
+            "repo.compare" => { let (l, rr) = r.compare(&a.s("base")?, &a.s("head")?)?; Ok(json!({ "only_in_base": l, "only_in_head": rr })) }
+            "repo.fetch" => Ok(json!({ "output": r.fetch(a.os("remote").as_deref(), a.b("prune"))? })),
+            "repo.pull" => Ok(json!({ "output": r.pull(strategy(a, &prefs.pull_strategy))? })),
+            "repo.push" => {
+                let remote = a.os("remote").unwrap_or_else(|| "origin".into());
+                let branch = match a.os("branch") { Some(b) => b, None => r.status()?.branch.ok_or_else(|| ApiError::invalid("detached HEAD"))? };
+                Ok(json!({ "output": r.push(&remote, &branch, a.b("set_upstream"))? }))
+            }
+            "repo.sync" => j(r.sync(&a.os("remote").unwrap_or_else(|| "origin".into()), strategy(a, &prefs.pull_strategy))?),
+            "repo.remotes" => j(r.remotes()?),
+            "repo.add_remote" => { r.add_remote(&a.s("name")?, &a.s("url")?)?; Ok(json!({ "ok": true })) }
+            "repo.set_remote_url" => { r.set_remote_url(&a.s("name")?, &a.s("url")?, a.b("confirmed"))?; Ok(json!({ "ok": true })) }
+            "repo.tags" => j(r.tags()?),
+            "repo.create_tag" => { r.create_tag(&a.s("name")?, a.os("target").as_deref(), &a.s("message")?)?; Ok(json!({ "ok": true })) }
+            "repo.delete_tag" => { r.delete_tag(&a.s("name")?, a.b("confirmed"))?; Ok(json!({ "ok": true })) }
+            "repo.push_tag" => Ok(json!({ "output": r.push_tag(&a.os("remote").unwrap_or_else(|| "origin".into()), &a.s("name")?)? })),
+            "repo.conflicts" => {
+                let files: Vec<ConflictFile> = r.conflicted_paths()?.iter().map(|p| r.conflict_file(p)).collect::<std::result::Result<_, _>>()?;
+                let st = r.status()?;
+                Ok(json!({ "files": files.iter().map(|f| json!({ "path": f.path, "binary": f.binary })).collect::<Vec<_>>(), "merge_in_progress": st.merge_in_progress, "rebase_in_progress": st.rebase_in_progress }))
+            }
+            "repo.conflict_file" => j(r.conflict_file(&a.s("file")?)?),
+            "repo.resolve" => {
+                if let Some(side) = a.os("side") { r.resolve_with_side(&a.s("file")?, if side == "theirs" { Side::Theirs } else { Side::Ours })?; }
+                else { r.resolve_with_content(&a.s("file")?, &a.s("content")?, false)?; }
+                Ok(json!({ "ok": true }))
+            }
+            "repo.abort" => { r.abort_operation()?; Ok(json!({ "ok": true })) }
+            "repo.continue" => { r.continue_operation()?; Ok(json!({ "ok": true })) }
+            "repo.gitignore_read" => Ok(json!({ "content": r.read_gitignore()? })),
+            "repo.gitignore_preview" => j(r.preview_gitignore(&a.s("content").or_else(|_| Ok::<_, ApiError>(String::new()))?)?),
+            "repo.gitignore_write" => { r.write_gitignore(&a.0.get("content").and_then(|v| v.as_str()).unwrap_or("").to_string())?; Ok(json!({ "ok": true })) }
+            _ => Err(ApiError::invalid(format!("unknown operation '{op}'"))),
+        }
+    }
+}

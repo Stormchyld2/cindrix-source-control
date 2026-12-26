@@ -11,6 +11,13 @@ pub enum PullStrategy { FastForwardOnly, Merge, Rebase }
 pub struct SyncReport { pub fetched: bool, pub pulled: bool, pub pushed: bool, pub message: String }
 
 impl Repo {
+    /// Read-only reachability/authentication probe of a remote (`git ls-remote --heads`).
+    pub fn ls_remote(&self, remote: &str) -> Result<usize> {
+        validate_remote_name(remote)?;
+        let o = self.read_ok(&["ls-remote", "--heads", remote])?;
+        Ok(o.out().lines().count())
+    }
+
     pub fn fetch(&self, remote: Option<&str>, prune: bool) -> Result<String> {
         let r = remote.unwrap_or("--all");
         if remote.is_some() { validate_remote_name(r)?; }

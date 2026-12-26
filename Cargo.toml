@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/cindrix-git", "crates/cindrix-credentials", "crates/cindrix-store", "crates/cindrix-github"]
+members = ["crates/cindrix-git", "crates/cindrix-credentials", "crates/cindrix-store", "crates/cindrix-github", "crates/cindrix-core"]
 
 [workspace.package]
 version = "0.1.0"
