@@ -9,5 +9,5 @@
 - GitHub Actions integrates as an optional service; do not build or embed an Actions runner. Native Windows verification required for acceptance.
 - Inspect LithoMark Writer OS source/history read-only before implementing replacements. Do not modify LithoMark, Codex, Imprint or Foundation as part of this repository's development without separate authorization.
 - Keep source and packages reusable; Codex will expose Source Control as a dedicated top-level tab with Repositories, Changes, History, Branches, Actions and Releases.
-- Confirm GitHub repository visibility is private before committing proprietary implementation code; documentation alone does not authorize a visibility change.
+- Owner-approved repository visibility (2026-12-26): maintain the repository as **public during development** for GitHub Actions allowances; after final native verification and owner acceptance, Jay will make it **private**. This supersedes the previous private-before-implementation restriction. Do not change repository visibility without owner action; never commit secrets or confidential data.
 - Prefer verified, scoped commits. Report exact SHAs, test evidence, missing functionality and limitations. Avoid creating redundant governance packages.
