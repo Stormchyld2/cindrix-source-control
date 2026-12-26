@@ -1,0 +1,18 @@
+[package]
+name = "cindrix-github"
+description = "Host-independent GitHub REST client: repositories, Actions, releases and device authorization."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json = "1"
+thiserror.workspace = true
+ureq = { version = "3", features = ["json"] }
+serde_yaml_ng = "0.10"
+cindrix-credentials = { path = "../cindrix-credentials" }
+
+[dev-dependencies]
+tempfile.workspace = true

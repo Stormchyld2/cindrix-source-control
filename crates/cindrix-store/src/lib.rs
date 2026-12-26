@@ -1,0 +1,233 @@
+//! JSON persistence for non-secret application state. No SQL, no SQLite, no secrets.
+//!
+//! Files are written atomically (temp file in the same directory, then rename) and a corrupt file is
+//! never overwritten silently: it is moved aside as `*.corrupt-<n>` and defaults are used with a warning.
+
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+pub const SCHEMA_VERSION: u32 = 1;
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error("I/O error: {0}")]
+    Io(String),
+    #[error("{0}")]
+    Invalid(String),
+    #[error("a repository mapping for that folder already exists")]
+    DuplicateMapping,
+    #[error("unknown mapping")]
+    UnknownMapping,
+}
+impl From<std::io::Error> for StoreError { fn from(e: std::io::Error) -> Self { StoreError::Io(e.to_string()) } }
+pub type Result<T> = std::result::Result<T, StoreError>;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Preferences {
+    pub theme: String,
+    pub interface_scale: u32,
+    pub diff_view: String,
+    pub default_branch_name: String,
+    pub workspace_location: String,
+    pub default_repo_view: String,
+    pub restore_last_workspace: bool,
+    pub check_updates: bool,
+    pub confirm_destructive: bool,
+    pub file_icons: bool,
+    pub show_ahead_behind: bool,
+    pub auto_refresh: bool,
+    pub git_path: Option<String>,
+    pub pull_strategy: String,
+    pub git_user_name: String,
+    pub git_user_email: String,
+}
+impl Default for Preferences {
+    fn default() -> Self {
+        Preferences {
+            theme: "dark-cindrix".into(), interface_scale: 100, diff_view: "side-by-side".into(), default_branch_name: "main".into(),
+            workspace_location: String::new(), default_repo_view: "list".into(), restore_last_workspace: true, check_updates: false,
+            confirm_destructive: true, file_icons: true, show_ahead_behind: true, auto_refresh: true, git_path: None,
+            pull_strategy: "merge".into(), git_user_name: String::new(), git_user_email: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RepoMapping {
+    pub id: String,
+    pub display_name: String,
+    pub local_path: String,
+    /// `owner/name` when linked to a GitHub repository.
+    pub remote_full_name: Option<String>,
+    pub remote_url: Option<String>,
+    pub auto_open: bool,
+    pub added_at: String,
+    pub last_opened: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RemoteRepoMeta {
+    pub id: u64,
+    pub full_name: String,
+    pub owner: String,
+    pub name: String,
+    pub private: bool,
+    pub is_template: bool,
+    pub default_branch: String,
+    pub html_url: String,
+    pub clone_url: String,
+    pub description: Option<String>,
+    pub pushed_at: Option<String>,
+    pub permission_push: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+pub struct RepoCache {
+    /// Unix seconds of the last successful live fetch. Cached data must be shown as stale.
+    pub fetched_at: Option<u64>,
+    pub repos: Vec<RemoteRepoMeta>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+pub struct GithubAccount { pub login: String, pub name: Option<String>, pub avatar_url: Option<String>, pub scopes: Vec<String>, pub connected_at: String }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct Settings {
+    pub version: u32,
+    pub preferences: Preferences,
+    pub mappings: Vec<RepoMapping>,
+    pub active_mapping: Option<String>,
+    pub github: Option<GithubAccount>,
+    pub repo_cache: RepoCache,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { version: SCHEMA_VERSION, preferences: Preferences::default(), mappings: vec![], active_mapping: None, github: None, repo_cache: RepoCache::default() }
+    }
+}
+
+pub struct Loaded<T> { pub value: T, pub warning: Option<String> }
+
+/// Atomic JSON write: serialize, write to a sibling temp file, flush, rename over the target.
+pub fn write_json<T: Serialize>(path: &Path, v: &T) -> Result<()> {
+    let dir = path.parent().ok_or_else(|| StoreError::Invalid("no parent directory".into()))?;
+    std::fs::create_dir_all(dir)?;
+    let tmp = path.with_extension("json.tmp");
+    let data = serde_json::to_vec_pretty(v).map_err(|e| StoreError::Invalid(e.to_string()))?;
+    {
+        use std::io::Write;
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(&data)?;
+        f.sync_all()?;
+    }
+    // Windows `rename` replaces an existing file when the target is not open without sharing.
+    std::fs::rename(&tmp, path).map_err(|e| { let _ = std::fs::remove_file(&tmp); StoreError::from(e) })
+}
+
+pub fn read_json<T: DeserializeOwned + Default>(path: &Path) -> Result<Loaded<T>> {
+    if !path.exists() { return Ok(Loaded { value: T::default(), warning: None }); }
+    let bytes = std::fs::read(path)?;
+    match serde_json::from_slice::<T>(&bytes) {
+        Ok(v) => Ok(Loaded { value: v, warning: None }),
+        Err(e) => {
+            let mut n = 1;
+            let aside = loop {
+                let c = path.with_extension(format!("json.corrupt-{n}"));
+                if !c.exists() { break c; }
+                n += 1;
+            };
+            std::fs::rename(path, &aside)?;
+            Ok(Loaded { value: T::default(), warning: Some(format!("Settings file was unreadable ({e}); it was kept as {} and defaults are in use.", aside.display())) })
+        }
+    }
+}
+
+/// Settings file manager rooted at an application data directory.
+pub struct SettingsStore { path: PathBuf }
+impl SettingsStore {
+    pub fn new(dir: &Path) -> Self { SettingsStore { path: dir.join("settings.json") } }
+    pub fn path(&self) -> &Path { &self.path }
+    pub fn load(&self) -> Result<Loaded<Settings>> {
+        let mut l = read_json::<Settings>(&self.path)?;
+        if l.value.version > SCHEMA_VERSION {
+            return Err(StoreError::Invalid(format!("settings were written by a newer version (schema {})", l.value.version)));
+        }
+        l.value.version = SCHEMA_VERSION;
+        Ok(l)
+    }
+    pub fn save(&self, s: &Settings) -> Result<()> { write_json(&self.path, s) }
+    pub fn update<R>(&self, f: impl FnOnce(&mut Settings) -> Result<R>) -> Result<R> {
+        let mut s = self.load()?.value;
+        let r = f(&mut s)?;
+        self.save(&s)?;
+        Ok(r)
+    }
+}
+
+fn norm(p: &str) -> String { p.replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase() }
+
+impl Settings {
+    /// Add a mapping. A folder that is already mapped is never repointed: callers get `DuplicateMapping`.
+    pub fn add_mapping(&mut self, m: RepoMapping) -> Result<()> {
+        if self.mappings.iter().any(|x| norm(&x.local_path) == norm(&m.local_path)) { return Err(StoreError::DuplicateMapping); }
+        self.mappings.push(m);
+        Ok(())
+    }
+    /// Forget a mapping. Local files are never touched.
+    pub fn remove_mapping(&mut self, id: &str) -> Result<()> {
+        let n = self.mappings.len();
+        self.mappings.retain(|m| m.id != id);
+        if self.mappings.len() == n { return Err(StoreError::UnknownMapping); }
+        if self.active_mapping.as_deref() == Some(id) { self.active_mapping = None; }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn m(id: &str, p: &str) -> RepoMapping { RepoMapping { id: id.into(), display_name: id.into(), local_path: p.into(), remote_full_name: None, remote_url: None, auto_open: false, added_at: "t".into(), last_opened: None } }
+    #[test]
+    fn roundtrip_and_restart() {
+        let d = tempfile::tempdir().unwrap();
+        let s = SettingsStore::new(d.path());
+        s.update(|x| { x.preferences.theme = "x".into(); x.add_mapping(m("a", "D:\\One")) }).unwrap();
+        let again = SettingsStore::new(d.path()).load().unwrap().value;
+        assert_eq!(again.preferences.theme, "x"); assert_eq!(again.mappings.len(), 1);
+        assert!(!std::fs::read_to_string(s.path()).unwrap().to_lowercase().contains("token"));
+    }
+    #[test]
+    fn duplicate_folder_not_repointed_and_forget_keeps_files() {
+        let mut s = Settings::default();
+        s.add_mapping(m("a", "D:\\One")).unwrap();
+        assert!(matches!(s.add_mapping(m("b", "d:/one/")), Err(StoreError::DuplicateMapping)));
+        s.remove_mapping("a").unwrap();
+        assert!(s.mappings.is_empty());
+    }
+    #[test]
+    fn corrupt_file_kept_aside() {
+        let d = tempfile::tempdir().unwrap();
+        let s = SettingsStore::new(d.path());
+        std::fs::write(s.path(), b"{not json").unwrap();
+        let l = s.load().unwrap();
+        assert!(l.warning.is_some());
+        assert_eq!(l.value, Settings::default());
+        assert!(d.path().join("settings.json.corrupt-1").exists());
+        assert_eq!(std::fs::read(d.path().join("settings.json.corrupt-1")).unwrap(), b"{not json");
+    }
+    #[test]
+    fn newer_schema_refused() {
+        let d = tempfile::tempdir().unwrap();
+        let s = SettingsStore::new(d.path());
+        std::fs::write(s.path(), br#"{"version":99}"#).unwrap();
+        assert!(s.load().is_err());
+    }
+    #[test]
+    fn no_leftover_temp_file() {
+        let d = tempfile::tempdir().unwrap();
+        SettingsStore::new(d.path()).save(&Settings::default()).unwrap();
+        assert!(!d.path().join("settings.json.tmp").exists());
+    }
+}
