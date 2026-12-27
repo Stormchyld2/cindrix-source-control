@@ -68,7 +68,12 @@ pub fn run() {
         .setup(|app| {
             use tauri::Manager;
             match prepare_data_dir() {
-                Ok(dir) => { app.manage(AppState { service: Arc::new(build_service(dir)) }); Ok(()) }
+                Ok(dir) => {
+                    app.manage(AppState { service: Arc::new(build_service(dir)) });
+                    // The window is only created once the data folder is verified (config has `create: false`).
+                    for w in app.config().app.windows.iter() { tauri::WebviewWindowBuilder::from_config(app.handle(), w)?.build()?; }
+                    Ok(())
+                }
                 Err(msg) => {
                     use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
                     eprintln!("{msg}");
