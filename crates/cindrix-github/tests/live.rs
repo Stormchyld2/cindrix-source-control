@@ -58,7 +58,10 @@ fn live_draft_release_lifecycle_leaves_existing_releases_untouched() {
         let d = tempfile::tempdir().unwrap(); let f = d.path().join("evidence.txt"); std::fs::write(&f, "hello release asset").unwrap();
         let asset = c.upload_asset(&o, &r, rel.id, &f).expect("upload_asset");
         assert_eq!(asset.size, 19);
-        let listed = c.list_releases(&o, &r).unwrap(); assert!(listed.iter().any(|x| x.id == rel.id));
+        // GitHub's release list is eventually consistent for brand-new drafts: poll briefly.
+        let mut seen = false;
+        for _ in 0..15 { if c.list_releases(&o, &r).unwrap().iter().any(|x| x.id == rel.id) { seen = true; break; } std::thread::sleep(std::time::Duration::from_secs(2)); }
+        assert!(seen, "new draft release never appeared in the release list");
         let got = c.download_asset(&o, &r, &asset, d.path()).expect("download_asset");
         assert_eq!(std::fs::read_to_string(got).unwrap(), "hello release asset");
         let mut upd = draft.clone(); upd.body = "edited".into();
