@@ -18,12 +18,15 @@ const PORT = 9222; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`, WEBVIEW2_USER_DATA_FOLDER: path.join(work, 'wv2') };
 const launch = () => spawn(exe, [], { env, stdio: 'ignore', detached: false });
 const kill = (p) => { try { execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {} };
+let attachedOnce = false;
 async function attach() {
-  for (let i = 0; i < 60; i++) {
-    try { const b = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`); const pg = b.contexts()[0]?.pages()[0]; if (pg) { await pg.waitForSelector('.shell', { timeout: 20000 }); return { b, pg }; } await b.close(); } catch {}
+  let last = '';
+  for (let i = 0; i < 45; i++) {
+    if (i % 10 === 5) { try { const r = await fetch(`http://127.0.0.1:${PORT}/json/list`); console.log('   cdp targets:', (await r.text()).slice(0, 400)); } catch (e) { console.log('   cdp http not reachable:', String(e.cause?.code ?? e.message)); } }
+    try { const b = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`); const pg = b.contexts()[0]?.pages()[0]; if (pg) { console.log('   attached to', pg.url()); await pg.waitForSelector('.shell', { timeout: 20000 }); attachedOnce = true; return { b, pg }; } await b.close(); } catch (e) { last = String(e.message).split('\n')[0]; }
     await sleep(1000);
   }
-  throw new Error('could not attach to the packaged app UI');
+  throw new Error('could not attach to the packaged app UI: ' + last);
 }
 const results = []; const step = async (n, f) => { try { await f(); results.push(1); console.log('PASS', n); } catch (e) { results.push(0); console.log('FAIL', n, '-', e.message); } };
 const value = 'trunk-persist-test';
@@ -58,6 +61,7 @@ await step('unusable data location stops startup and is not redirected', async (
   const p3 = launch(); await sleep(10000);
   let up = false; try { const b = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`); up = !!b.contexts()[0]?.pages()[0]; await b.close(); } catch {}
   kill(p3); await sleep(1000);
+  assert.ok(attachedOnce, 'positive control failed: the UI was never reachable, so this check proves nothing');
   assert.equal(up, false, 'app UI must not start when its data folder is unusable');
   assert.equal(fs.readFileSync(data, 'utf8'), 'i am a file, not a folder', 'existing path must be left alone');
   assert.equal(fs.existsSync(appdata), hadAppdata, 'data must not be silently redirected to %APPDATA%');
