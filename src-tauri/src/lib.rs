@@ -17,6 +17,8 @@ pub fn data_dir() -> PathBuf {
 }
 
 pub fn build_service() -> Service {
+    // Create the data folder eagerly so portable mode is visible and writable from first launch.
+    let _ = std::fs::create_dir_all(data_dir());
     Service::new(ServiceConfig {
         data_dir: data_dir(),
         askpass_exe: std::env::current_exe().unwrap_or_default(),

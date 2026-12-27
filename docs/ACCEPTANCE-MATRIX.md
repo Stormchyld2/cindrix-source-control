@@ -1,26 +1,30 @@
 # Acceptance matrix and verification evidence
 
-Legend: **WIN** = passed on native Windows (GitHub-hosted `windows-latest`, Git for Windows 2.56.1) in CI run [51995383295](https://github.com/Stormchyld2/cindrix-source-control/actions/runs/51995383295) at commit `27d0317ee0daa25ce3df088894889d5316131b6d`. **LNX** = passed on Linux only. **GAP** = not verified. Passing CI is evidence, not owner acceptance.
+Legend: **WIN** = passed on native Windows (GitHub-hosted `windows-latest`, Git for Windows 2.56.1) in CI run [52039348349](https://github.com/Stormchyld2/cindrix-source-control/actions/runs/52039348349) at commit `1868d113a3a47178254b21f88ea8233cf9b66bdb` (the run that built the packaged exe; later commits only touch docs, the matrix and eager creation of the data folder).
+**LIVE** = passed against the real GitHub REST API from CI using the job token on this repository. **PRIV** = genuinely needs a private repository. **OWNER** = needs the owner's desktop. **LNX** = passed on Linux only. **GAP** = not verified. Passing CI is evidence, not owner acceptance.
 
 | Requirement (spec: Acceptance and verification) | Status | Evidence / limitation |
 |---|---|---|
-| Initialize / open / clone | WIN (engine, service) | `cindrix-git` engine tests (18) and `cindrix-core` service tests (4) on real Git. UI clone dialog: LNX e2e only. |
-| Dynamic private repository selection, authentication | GAP | GitHub client tested against a local mock server (WIN). No controlled private GitHub test remote yet; real token login not exercised. Device flow not exposed. |
+| Initialize / open / clone | WIN | Engine (18 tests) and service tests on real Git; UI clone dialog e2e on Linux only. |
+| Dynamic repository selection | LIVE (public repo) | `get_repo`, `list_branches` against the real API. Listing a user's **private** repositories needs a personal token: PRIV/OWNER. |
+| Authentication | Partial | Real API accepted the job token; a bad token maps to Unauthorized without leaking it (LIVE). Personal-token entry, Credential Manager storage with a real PAT, and device flow: OWNER (device flow not exposed). |
 | Remembered mappings, restart persistence | WIN | Store and service restart tests. |
-| Offline edit / status / stage / commit / history | WIN | Engine + UI e2e (commit only staged files). |
-| Push / pull / fetch / sync | WIN (local bare remotes) | Engine tests and e2e explicit push. Not against github.com. |
-| Divergent branches, conflict resolution | WIN (engine) | Engine test: base/ours/theirs, resolve, continue/abort. UI conflict editor: e2e flow resolves a real merge conflict through the UI ("Use both" / "Mark resolved") and asserts nothing is published; passes on Linux, Windows result recorded after the next CI run. |
+| Offline edit / status / stage / commit / history | WIN | Engine + UI e2e (commit only staged files, nothing published). |
+| Push / pull / fetch / sync | WIN (local bare remotes) | Engine tests, e2e explicit push. Pushing to github.com with app-token askpass transport: PRIV/OWNER (needs a personal token). |
+| Divergent branches, conflict resolution | WIN | Engine test plus UI e2e that resolves a real merge conflict via the conflict editor and asserts nothing is published. |
 | File restore, destructive-op safeguards | WIN | Service refuses unconfirmed discard; e2e checks it. |
-| Tags / releases | WIN (tags local/push), GAP (GitHub releases) | Tag tests on real Git; release REST calls mock-tested only. |
-| Workflow dispatch, monitoring, logs, artifacts | GAP (real GitHub) | Mock-server tests only; spec forbids treating these as native evidence. |
-| Failure / permission handling | Partial | Typed errors tested (offline, unauthorized, rate limited, hooks). Permission denial on Windows not exercised. |
-| Credential redaction | WIN | Redaction unit tests; secrets never in argv by design. Askpass transport not yet exercised against an authenticated remote. |
+| Tags | WIN (local, explicit push) | Real Git tag tests. Pushing a tag to GitHub not run (would modify repo refs). |
+| Releases | LIVE | Draft prerelease create, asset upload, list, download, edit, delete against the real API; existing releases verified unchanged. Publishing a non-draft release deliberately not run (would create a public tag). |
+| Workflow monitoring, jobs, logs, artifacts | LIVE | Runs, jobs, job log and artifact zip download (and never-overwrite) against this repository's real CI runs. |
+| Workflow dispatch | GAP (blocked) | GitHub only dispatches workflows present on the default branch; `main` has none until PR #1 merges. Input validation and request shape are mock-tested only. Re-test after owner acceptance and merge. |
+| Failure / permission handling | Partial | Typed errors tested (offline, unauthorized, rate limited, hooks). Windows permission denial not exercised. |
+| Credential redaction | WIN | Redaction tests; secrets never in argv by design; bad-token error checked not to leak. |
 | Windows Credential Manager | WIN | `windows_credential_manager_roundtrip` passed natively. |
-| No unintended publication | WIN | e2e asserts remote HEAD unchanged after local commit. |
+| No unintended publication | WIN | e2e asserts remote HEAD unchanged after local commit and after conflict resolution. |
 | No data loss | Partial | Never-overwrite downloads, forget-mapping keeps files, corrupt settings preserved; no fault-injection run. |
-| No SQL dependencies | WIN | Cargo.lock / package.json contain none. |
-| Portable executable | WIN (built) | Artifact `CindrixSourceControl-portable-<sha>`; **launch of the packaged GUI on a real desktop has not been verified by a human or automation.** |
-| Standalone vs embedded host contracts | Standalone only | Codex host adapter not implemented (out of scope: Codex repo untouched). |
+| No SQL dependencies | WIN | None in Cargo.lock / package.json. |
+| Packaged exe launch | WIN (automated) | Release exe launched in portable mode on a real Windows desktop session; process stayed alive 15 s with window titled "Cindrix Source Control"; screenshot saved as CI artifact `launch-check-<sha>`. The first launch did not create `CindrixData` (fixed afterwards by creating it at startup). Human look-and-feel testing: OWNER. |
+| Standalone vs embedded host contracts | Standalone only | Codex host adapter not implemented (Codex repo untouched by instruction). |
 
 ## Known limitations
 Donor-defect regression map: see [DONOR-ASSESSMENT.md](DONOR-ASSESSMENT.md). Placeholder logo; no update check; no Actions test-result panel; no syntax highlighting; frontend unit tests are minimal; UI e2e covers a small number of flows.
