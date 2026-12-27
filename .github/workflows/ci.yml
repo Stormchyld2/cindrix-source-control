@@ -76,9 +76,14 @@ jobs:
           $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
           [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           $bmp.Save("artifacts/launch-check.png")
-          if (-not (Test-Path "$d/CindrixData")) { Write-Warning "portable data folder was not created at first launch" }
+          if (-not (Test-Path "$d/CindrixData")) { throw "portable data folder CindrixData was not created at first launch" }
+          $probe = "$d/CindrixData/.ci-write-check"
+          Set-Content -Path $probe -Value ok; if (-not (Test-Path $probe)) { throw "CindrixData is not writable" }; Remove-Item $probe
           Get-ChildItem "$d/CindrixData" -Recurse | Select-Object FullName | Out-String | Write-Host
           Stop-Process -Id $p.Id -Force
+      - name: Packaged exe end-to-end (restart persistence, data preservation, unusable data folder)
+        shell: bash
+        run: node tests/e2e/packaged.mjs target/release/cindrix-source-control.exe artifacts/packaged-check
       - name: Assemble artifact with provenance
         shell: pwsh
         run: |

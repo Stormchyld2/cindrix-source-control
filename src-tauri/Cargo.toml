@@ -22,6 +22,7 @@ serde.workspace = true
 serde_json = "1"
 cindrix-core = { path = "../crates/cindrix-core" }
 cindrix-credentials = { path = "../crates/cindrix-credentials" }
+cindrix-store = { path = "../crates/cindrix-store" }
 
 [features]
 default = ["custom-protocol"]

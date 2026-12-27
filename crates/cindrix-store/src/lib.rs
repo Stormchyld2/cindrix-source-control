@@ -14,6 +14,8 @@ pub enum StoreError {
     Io(String),
     #[error("{0}")]
     Invalid(String),
+    #[error("{0}")]
+    DataDir(String),
     #[error("a repository mapping for that folder already exists")]
     DuplicateMapping,
     #[error("unknown mapping")]
@@ -21,6 +23,33 @@ pub enum StoreError {
 }
 impl From<std::io::Error> for StoreError { fn from(e: std::io::Error) -> Self { StoreError::Io(e.to_string()) } }
 pub type Result<T> = std::result::Result<T, StoreError>;
+
+/// Make sure the application data folder exists and is writable. Never falls back to another location and
+/// never removes or rewrites existing data: the only thing it creates is a uniquely named probe file that it
+/// deletes again. Errors say what failed, where, and what the user can do.
+pub fn ensure_data_dir(dir: &Path) -> Result<()> {
+    let show = dir.display();
+    let fix = "Check that the folder is not read-only, that you have permission to write to it, and that the drive is available. For a portable copy, move the application to a writable folder (for example one on your Desktop) or remove the 'cindrix-portable.flag' file to use the per-user data folder instead. Existing data was not changed.";
+    if dir.exists() && !dir.is_dir() {
+        return Err(StoreError::DataDir(format!("The data location '{show}' exists but is not a folder. {fix}")));
+    }
+    std::fs::create_dir_all(dir).map_err(|e| StoreError::DataDir(format!("Cindrix Source Control could not create its data folder '{show}': {e}. {fix}")))?;
+    if !dir.is_dir() {
+        return Err(StoreError::DataDir(format!("The data folder '{show}' could not be created. {fix}")));
+    }
+    let probe = dir.join(format!(".write-check-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
+    let res = (|| -> std::io::Result<()> {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&probe)?;
+        f.write_all(b"ok")?; f.sync_all()?; drop(f);
+        std::fs::remove_file(&probe)
+    })();
+    if let Err(e) = res {
+        let _ = std::fs::remove_file(&probe);
+        return Err(StoreError::DataDir(format!("The data folder '{show}' is not writable: {e}. {fix}")));
+    }
+    Ok(())
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
@@ -193,6 +222,56 @@ impl Settings {
 mod tests {
     use super::*;
     fn m(id: &str, p: &str) -> RepoMapping { RepoMapping { id: id.into(), display_name: id.into(), local_path: p.into(), remote_full_name: None, remote_url: None, auto_open: false, added_at: "t".into(), last_opened: None } }
+    #[test]
+    fn data_dir_created_then_reused_without_touching_existing_data() {
+        let d = tempfile::tempdir().unwrap(); let dir = d.path().join("CindrixData").join("nested");
+        ensure_data_dir(&dir).unwrap(); assert!(dir.is_dir());
+        std::fs::write(dir.join("settings.json"), "{\"keep\":true}").unwrap();
+        std::fs::write(dir.join("other.txt"), "x").unwrap();
+        ensure_data_dir(&dir).unwrap(); // existing directory
+        assert_eq!(std::fs::read_to_string(dir.join("settings.json")).unwrap(), "{\"keep\":true}");
+        let names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(names.len(), 2, "no probe file may be left behind: {names:?}");
+    }
+    #[test]
+    fn data_dir_invalid_paths_are_errors_not_redirects() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("afile"); std::fs::write(&file, "x").unwrap();
+        // the target itself is a file
+        let e = ensure_data_dir(&file).unwrap_err().to_string(); assert!(e.contains("not a folder"), "{e}");
+        // a parent component is a file
+        let e = ensure_data_dir(&file.join("CindrixData")).unwrap_err().to_string(); assert!(e.contains("could not create"), "{e}");
+        assert!(e.contains("Existing data was not changed"));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "x");
+        // illegal characters / empty path
+        #[cfg(windows)] assert!(ensure_data_dir(&d.path().join("bad<>name|?")).is_err());
+        assert!(ensure_data_dir(Path::new("")).is_err());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn data_dir_not_writable_is_reported() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap(); let dir = d.path().join("ro"); std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("settings.json"), "keep").unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        // root ignores permission bits; only assert when the OS actually denies writes
+        let denied = std::fs::write(dir.join(".t"), "x").is_err();
+        let r = ensure_data_dir(&dir);
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        if denied { let e = r.unwrap_err().to_string(); assert!(e.contains("not writable"), "{e}"); assert_eq!(std::fs::read_to_string(dir.join("settings.json")).unwrap(), "keep"); }
+        else { eprintln!("running as a user that bypasses permissions; skipped assertion"); }
+    }
+    #[cfg(windows)]
+    #[test]
+    fn data_dir_not_writable_is_reported_windows_acl() {
+        let d = tempfile::tempdir().unwrap(); let dir = d.path().join("ro"); std::fs::create_dir(&dir).unwrap();
+        let p = dir.to_string_lossy().to_string();
+        let ok = std::process::Command::new("icacls").args([&p, "/deny", "*S-1-1-0:(OI)(CI)(WD,AD)"]).status().unwrap().success();
+        assert!(ok, "could not apply deny ACL for the test");
+        let r = ensure_data_dir(&dir);
+        let _ = std::process::Command::new("icacls").args([&p, "/remove:d", "*S-1-1-0"]).status();
+        let e = r.expect_err("deny ACL must make the folder unwritable").to_string(); assert!(e.contains("not writable"), "{e}");
+    }
     #[test]
     fn roundtrip_and_restart() {
         let d = tempfile::tempdir().unwrap();

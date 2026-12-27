@@ -7,20 +7,26 @@ use std::sync::Arc;
 pub struct AppState { pub service: Arc<Service> }
 
 /// Portable mode: when `cindrix-portable.flag` sits next to the executable, all data stays beside it.
-pub fn data_dir() -> PathBuf {
-    let exe = std::env::current_exe().unwrap_or_default();
+/// Never falls back to another location: if no location can be determined this is an error.
+pub fn data_dir() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("Cannot locate the application executable: {e}"))?;
     let dir = exe.parent().map(|p| p.to_path_buf()).unwrap_or_default();
-    if dir.join("cindrix-portable.flag").exists() { return dir.join("CindrixData"); }
+    if dir.join("cindrix-portable.flag").exists() { return Ok(dir.join("CindrixData")); }
     let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("XDG_DATA_HOME")).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share").into_os_string()))
-        .map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    base.join("CindrixSourceControl")
+        .map(PathBuf::from).ok_or_else(|| "Cannot determine the per-user data folder (APPDATA is not set).".to_string())?;
+    Ok(base.join("CindrixSourceControl"))
 }
 
-pub fn build_service() -> Service {
-    // Create the data folder eagerly so portable mode is visible and writable from first launch.
-    let _ = std::fs::create_dir_all(data_dir());
+/// Resolve and verify (create + writable) the data folder, or return an actionable message.
+pub fn prepare_data_dir() -> Result<PathBuf, String> {
+    let dir = data_dir()?;
+    cindrix_store::ensure_data_dir(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+pub fn build_service(data_dir: PathBuf) -> Service {
     Service::new(ServiceConfig {
-        data_dir: data_dir(),
+        data_dir,
         askpass_exe: std::env::current_exe().unwrap_or_default(),
         creds: cindrix_credentials::default_store(),
         github_base: None,
@@ -59,7 +65,18 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(AppState { service: Arc::new(build_service()) })
+        .setup(|app| {
+            use tauri::Manager;
+            match prepare_data_dir() {
+                Ok(dir) => { app.manage(AppState { service: Arc::new(build_service(dir)) }); Ok(()) }
+                Err(msg) => {
+                    use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+                    eprintln!("{msg}");
+                    app.dialog().message(msg).kind(MessageDialogKind::Error).title("Cindrix Source Control cannot start").blocking_show();
+                    std::process::exit(2);
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![sc_call, sc_cancel, sc_open_url, sc_reveal])
         .run(tauri::generate_context!())
         .expect("error while running Cindrix Source Control");

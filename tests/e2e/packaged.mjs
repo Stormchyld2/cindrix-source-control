@@ -1,0 +1,66 @@
+// Drives the PACKAGED Windows exe (portable mode) through WebView2's remote-debugging port.
+// Verifies: data folder created and writable at first launch, settings persist across real restarts,
+// existing user data is preserved, and an unusable data location stops startup instead of redirecting.
+import { createRequire } from 'node:module';
+import { spawn, execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const src = process.argv[2]; // built exe
+const work = path.resolve(process.argv[3] ?? 'artifacts/packaged-check');
+fs.rmSync(work, { recursive: true, force: true }); fs.mkdirSync(work, { recursive: true });
+const exe = path.join(work, 'CindrixSourceControl.exe'); fs.copyFileSync(src, exe);
+fs.writeFileSync(path.join(work, 'cindrix-portable.flag'), '');
+const data = path.join(work, 'CindrixData');
+const PORT = 9222; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`, WEBVIEW2_USER_DATA_FOLDER: path.join(work, 'wv2') };
+const launch = () => spawn(exe, [], { env, stdio: 'ignore', detached: false });
+const kill = (p) => { try { execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {} };
+async function attach() {
+  for (let i = 0; i < 60; i++) {
+    try { const b = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`); const pg = b.contexts()[0]?.pages()[0]; if (pg) { await pg.waitForSelector('.shell', { timeout: 20000 }); return { b, pg }; } await b.close(); } catch {}
+    await sleep(1000);
+  }
+  throw new Error('could not attach to the packaged app UI');
+}
+const results = []; const step = async (n, f) => { try { await f(); results.push(1); console.log('PASS', n); } catch (e) { results.push(0); console.log('FAIL', n, '-', e.message); } };
+const value = 'trunk-persist-test';
+
+let p1 = launch();
+await step('first launch: data folder created and writable', async () => {
+  const { b, pg } = await attach();
+  assert.ok(fs.statSync(data).isDirectory(), 'CindrixData missing');
+  const probe = path.join(data, 'probe.tmp'); fs.writeFileSync(probe, 'x'); fs.unlinkSync(probe);
+  await pg.click('nav.side >> text=Settings'); await pg.waitForSelector('#db');
+  await pg.fill('#db', value); await pg.press('#db', 'Tab'); await sleep(1500);
+  const s = fs.readFileSync(path.join(data, 'settings.json'), 'utf8'); assert.ok(s.includes(value), 'settings.json lacks the saved value');
+  await b.close();
+});
+kill(p1); await sleep(3000);
+fs.writeFileSync(path.join(data, 'user-keep.txt'), 'precious');
+
+let p2 = launch();
+await step('restart: setting persisted in UI and existing data untouched', async () => {
+  const { b, pg } = await attach();
+  await pg.click('nav.side >> text=Settings'); await pg.waitForSelector('#db');
+  assert.equal(await pg.inputValue('#db'), value);
+  assert.equal(fs.readFileSync(path.join(data, 'user-keep.txt'), 'utf8'), 'precious');
+  assert.ok(fs.readFileSync(path.join(data, 'settings.json'), 'utf8').includes(value));
+  await b.close();
+});
+kill(p2); await sleep(3000);
+
+await step('unusable data location stops startup and is not redirected', async () => {
+  fs.rmSync(data, { recursive: true, force: true }); fs.writeFileSync(data, 'i am a file, not a folder');
+  const appdata = path.join(process.env.APPDATA ?? '', 'CindrixSourceControl'); const hadAppdata = fs.existsSync(appdata);
+  const p3 = launch(); await sleep(10000);
+  let up = false; try { const b = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`); up = !!b.contexts()[0]?.pages()[0]; await b.close(); } catch {}
+  kill(p3); await sleep(1000);
+  assert.equal(up, false, 'app UI must not start when its data folder is unusable');
+  assert.equal(fs.readFileSync(data, 'utf8'), 'i am a file, not a folder', 'existing path must be left alone');
+  assert.equal(fs.existsSync(appdata), hadAppdata, 'data must not be silently redirected to %APPDATA%');
+});
+console.log(`${results.filter(Boolean).length}/${results.length} packaged-app steps passed`);
+process.exit(results.every(Boolean) ? 0 : 1);

@@ -497,6 +497,7 @@ version = "0.1.0"
 dependencies = [
  "cindrix-core",
  "cindrix-credentials",
+ "cindrix-store",
  "serde",
  "serde_json",
  "tauri",
