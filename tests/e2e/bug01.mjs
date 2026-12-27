@@ -73,7 +73,10 @@ async function sustained(label, ms, withGitOps) {
   const k = gitStarts().length - before; console.log(`${label}: ${n} focus events; git processes started: ${k}`); return k;
 }
 const onCount = await sustained('auto-refresh ON  (focus events + manual refresh + git operations)', PHASE_MS, true);
-await call('settings.update', { preferences: { auto_refresh: false } }); await sleep(8000);
+// Turn Auto-refresh off the way a user does: through the Settings screen (this also updates the UI's own state).
+await page.click('nav.side >> text=Settings'); await page.getByLabel('Auto-refresh repository status').uncheck(); await sleep(1500);
+assert.ok(fs.readFileSync(path.join(app, 'CindrixData', 'settings.json'), 'utf8').includes('"auto_refresh": false'), 'setting not persisted as off');
+await page.click('nav.side >> text=Changes'); await sleep(8000);
 const offIdle = await sustained('auto-refresh OFF (idle, focus events only)', PHASE_MS, false);
 const offManual = (async () => { const b = gitStarts().length; await call('repo.status', { repo: id }); await sleep(1500); return gitStarts().length - b; })();
 const manual = await offManual; console.log('auto-refresh OFF, one manual status call -> git processes started:', manual);
