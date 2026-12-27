@@ -40,12 +40,12 @@ class AppState {
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => { this.online = true; });
       window.addEventListener('offline', () => { this.online = false; });
-      window.addEventListener('focus', () => { void this.refreshStatus(); });
+      window.addEventListener('focus', () => { void this.autoRefresh(); });
     }
     await Promise.all([this.loadInfo(), this.refreshMappings()]);
     void this.refreshGithub();
     this.ready = true;
-    this.timer = setInterval(() => { if (this.prefs?.auto_refresh && document.visibilityState === 'visible' && !this.busy.length) void this.refreshStatus(); }, 5000);
+    this.timer = setInterval(() => { if (!this.busy.length) void this.autoRefresh(); }, 5000);
   }
 
   async loadInfo() {
@@ -80,14 +80,28 @@ class AppState {
     return true;
   }
 
+  private inFlight: string | null = null;
+  private lastAuto = 0;
+  /** Scheduled/automatic refresh (timer and window focus). Honors the Auto-refresh setting, never overlaps itself
+   *  and is rate-limited, so focus changes cannot trigger refresh loops. Manual refreshes call refreshStatus directly. */
+  async autoRefresh() {
+    if (!this.prefs?.auto_refresh || document.visibilityState !== 'visible' || this.inFlight !== null) return;
+    if (Date.now() - this.lastAuto < 4000) return;
+    this.lastAuto = Date.now();
+    await this.refreshStatus();
+  }
+
   async refreshStatus() {
     const id = this.activeId;
     if (!id) { this.status = null; return; }
+    if (this.inFlight === id) return;
+    this.inFlight = id;
     try {
       const s = await api.repo.status(id);
       if (id !== this.activeId) return;
       this.status = s; this.statusError = null; this.lastRefresh = Date.now();
     } catch (e) { this.statusError = friendly(e).title; this.status = null; }
+    finally { if (this.inFlight === id) this.inFlight = null; }
   }
 
   /** Reload everything dependent on repository content. */

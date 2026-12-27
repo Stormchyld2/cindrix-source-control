@@ -61,16 +61,46 @@ pub struct Call<'a> {
     pub extra_env: Vec<(String, String)>,
 }
 
+/// Number of times Git discovery actually probed for an executable (diagnostics and regression tests).
+pub static DISCOVER_PROBES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Every subprocess this application starts must go through this: on Windows a GUI application that launches a
+/// console program without CREATE_NO_WINDOW makes a console window flash and take keyboard focus.
+pub fn hide_console(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    #[cfg(not(windows))]
+    { let _ = cmd; }
+}
+
 impl GitRunner {
     pub fn new(exe: impl Into<PathBuf>) -> Self {
         GitRunner { exe: exe.into(), auth: None, cancel: CancelToken::new(), timeout: Duration::from_secs(600), env: vec![] }
     }
+    /// Locate Git. The result is cached for the life of the process (a missing Git is re-checked at most every
+    /// 30 s) so routine operations and polling never launch extra probe processes. Probes never show a console.
     pub fn discover() -> Result<Self> {
+        static CACHE: std::sync::Mutex<Option<(std::time::Instant, Option<PathBuf>)>> = std::sync::Mutex::new(None);
+        let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        match &*g {
+            Some((_, Some(p))) => return Ok(Self::new(p.clone())),
+            Some((at, None)) if at.elapsed() < Duration::from_secs(30) => return Err(GitError::GitMissing("git executable not found on PATH or in standard install locations".into())),
+            _ => {}
+        }
+        DISCOVER_PROBES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         for c in candidate_paths() {
-            if Command::new(&c).arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false) {
+            let mut probe = Command::new(&c);
+            probe.arg("--version").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+            hide_console(&mut probe);
+            if probe.status().map(|s| s.success()).unwrap_or(false) {
+                *g = Some((std::time::Instant::now(), Some(c.clone())));
                 return Ok(Self::new(c));
             }
         }
+        *g = Some((std::time::Instant::now(), None));
         Err(GitError::GitMissing("git executable not found on PATH or in standard install locations".into()))
     }
     pub fn version(&self) -> Result<String> {
@@ -110,11 +140,7 @@ impl GitRunner {
         cmd.stdin(if call.stdin.is_some() { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        }
+        hide_console(&mut cmd);
         let mut child = cmd.spawn().map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound { GitError::GitMissing(self.exe.display().to_string()) } else { e.into() }
         })?;

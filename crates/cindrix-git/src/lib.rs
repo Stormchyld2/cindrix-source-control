@@ -26,7 +26,7 @@ pub use branches::*;
 pub use conflicts::*;
 pub use diff::*;
 pub use error::*;
-pub use exec::{redact, Call, CancelToken, GitAuth, GitRunner, Output};
+pub use exec::{hide_console, redact, Call, CancelToken, GitAuth, GitRunner, Output, DISCOVER_PROBES};
 pub use history::*;
 pub use ignore::*;
 pub use remote::*;

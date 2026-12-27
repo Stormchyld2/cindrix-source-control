@@ -90,6 +90,15 @@ jobs:
       - name: Packaged-app end-to-end (restart persistence, data preservation, unusable data folder)
         shell: bash
         run: node tests/e2e/packaged.mjs target-e2e/release/cindrix-source-control.exe artifacts/packaged-check
+      - name: BUG-01 native check (no console windows, no focus theft, auto-refresh really stops)
+        shell: bash
+        run: node tests/e2e/bug01.mjs target-e2e/release/cindrix-source-control.exe artifacts/bug01
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bug01-evidence-${{ github.sha }}
+          path: artifacts/bug01/summary.json
+          if-no-files-found: warn
       - name: Assemble artifact with provenance
         shell: pwsh
         run: |
