@@ -15,13 +15,15 @@ const exe = path.join(work, 'CindrixSourceControl.exe'); fs.copyFileSync(src, ex
 fs.writeFileSync(path.join(work, 'cindrix-portable.flag'), '');
 const data = path.join(work, 'CindrixData');
 const PORT = 9222; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`, WEBVIEW2_USER_DATA_FOLDER: path.join(work, 'wv2') };
-const launch = () => spawn(exe, [], { env, stdio: 'ignore', detached: false });
+const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT} --remote-allow-origins=*` };
+let lastPid = 0;
+const launch = () => { const c = spawn(exe, [], { env, stdio: 'ignore', detached: false }); lastPid = c.pid; return c; };
 const kill = (p) => { try { execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {} };
 let attachedOnce = false;
 async function attach() {
   let last = '';
   for (let i = 0; i < 45; i++) {
+    if (i === 20) { try { console.log('   listening sockets:', execFileSync('cmd', ['/c', 'netstat -ano | findstr LISTENING | findstr 127.0.0.1'], { encoding: 'utf8' }).split('\n').slice(0, 25).join(' | ')); console.log('   processes:', execFileSync('cmd', ['/c', 'tasklist | findstr /i "cindrix msedgewebview2"'], { encoding: 'utf8' }).split('\n').slice(0, 8).join(' | ')); } catch (e) { console.log('   diag failed', e.message.split('\n')[0]); } }
     if (i % 10 === 5) { try { const r = await fetch(`http://127.0.0.1:${PORT}/json/list`); console.log('   cdp targets:', (await r.text()).slice(0, 400)); } catch (e) { console.log('   cdp http not reachable:', String(e.cause?.code ?? e.message)); } }
     try { const b = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`); const pg = b.contexts()[0]?.pages()[0]; if (pg) { console.log('   attached to', pg.url()); await pg.waitForSelector('.shell', { timeout: 20000 }); attachedOnce = true; return { b, pg }; } await b.close(); } catch (e) { last = String(e.message).split('\n')[0]; }
     await sleep(1000);
