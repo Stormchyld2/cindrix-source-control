@@ -21,6 +21,8 @@ Reusable parts are host-independent so Cindrix Codex (and later Imprint) can emb
 - Remotes are never silently re-pointed; changing a URL is an explicit confirmed action.
 
 ## Donor recovery
+Full findings, decision, provenance limits, owner approval and the defect-to-test map: [DONOR-ASSESSMENT.md](DONOR-ASSESSMENT.md).
+
 LithoMark `migration/kindling-foundation` was inspected read-only (findings: owner-authored, small, unfit as a core: `add -A` commits, `status --short` parsing, silent origin repointing, blocking calls). The engine was rebuilt; only ideas were reused (argument arrays, atomic JSON write). Nothing was copied, no donor code was modified, and the Kindling-imported file was not touched.
 
 ## Development workflow

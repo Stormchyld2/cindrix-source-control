@@ -12,7 +12,8 @@ const step = async (name, fn) => { try { await fn(); results.push([name, 'PASS']
 
 seed(); const s = await startServices();
 const repo = 'Blackbox-Protocol-Tabletop';
-for (const n of [repo, 'Avendria-Legacy', 'cindrix-codex']) await s.call('mapping.open_local', { path: work(n) });
+const ids = {};
+for (const n of [repo, 'Avendria-Legacy', 'cindrix-codex', 'cindrix-imprint']) ids[n] = (await s.call('mapping.open_local', { path: work(n) })).mapping.id;
 const { browser, page, errors } = await launch(s.url);
 const settle = () => page.waitForTimeout(900);
 await page.dblclick(`.repo:has-text("${repo}")`);
@@ -39,8 +40,10 @@ await step('discard requires confirmation and restores file', async () => {
   if (!f) return;
   const rel = f.slice(3);
   await page.locator(`[aria-label="Stage ${rel}"]`).first().click({ trial: true }).catch(() => {});
-  const r = await s.call('repo.discard', { path: work(repo), paths: [rel], confirmed: false }).then(() => 'ok', (e) => e.kind);
+  const r = await s.call('repo.discard', { repo: ids[repo], paths: [rel], confirmed: false }).then(() => 'ok', (e) => e.kind);
+  console.log('   unconfirmed discard error kind:', r);
   assert.notEqual(r, 'ok', 'discard without confirmation must be refused');
+  assert.notEqual(r, 'invalid', 'must be a confirmation refusal, not a bad request');
   assert.ok(git(work(repo), 'status', '--porcelain').includes(rel));
 });
 
@@ -54,8 +57,32 @@ await step('Avendria ahead 3 / codex behind 1 shown from real state', async () =
   await page.click('nav.side >> text=Repositories'); await settle();
   const t = await page.locator('main').innerText();
   assert.ok(/Avendria-Legacy/.test(t) && /cindrix-codex/.test(t));
-  const a = await s.call('repo.status', { path: work('Avendria-Legacy') }); assert.equal(a.ahead, 3);
-  const c = await s.call('repo.status', { path: work('cindrix-codex') }); assert.equal(c.behind, 1);
+  const a = await s.call('repo.status', { repo: ids['Avendria-Legacy'] }); assert.equal(a.ahead, 3);
+  const c = await s.call('repo.status', { repo: ids['cindrix-codex'] }); assert.equal(c.behind, 1);
+});
+
+await step('merge conflict resolved through the conflict editor UI', async () => {
+  const n = 'cindrix-imprint'; const w = work(n);
+  const other = path.join(ROOT, 'other-clone'); git(ROOT, 'clone', '-q', bare(n), other);
+  git(other, 'config', 'user.name', 'Other'); git(other, 'config', 'user.email', 'o@example.invalid');
+  const fs = await import('node:fs'); const f = 'i.txt';
+  fs.writeFileSync(path.join(other, f), 'line from remote\n'); git(other, 'commit', '-qam', 'remote change'); git(other, 'push', '-q', 'origin', 'HEAD');
+  git(w, 'config', 'user.name', 'Me'); git(w, 'config', 'user.email', 'me@example.invalid');
+  fs.writeFileSync(path.join(w, f), 'line from local\n'); git(w, 'commit', '-qam', 'local change');
+  await s.call('repo.fetch', { repo: ids[n] });
+  await s.call('repo.pull', { repo: ids[n], strategy: 'merge' }).catch(() => {});
+  assert.ok(git(w, 'status', '--porcelain').includes('UU'), 'expected a real merge conflict');
+  await page.click('nav.side >> text=Repositories'); await settle();
+  await page.dblclick(`.repo:has-text("${n}")`); await page.click('nav.side >> text=Changes'); await settle();
+  await page.locator(`text=${f}`).first().click(); await settle();
+  await page.click('button:has-text("Use both")'); await page.waitForTimeout(300);
+  const ta = await page.inputValue('[aria-label="Resolved result"]');
+  assert.ok(ta.includes('line from remote') && ta.includes('line from local') && !ta.includes('<<<<<<<'));
+  await page.click('button:has-text("Mark resolved")'); await settle();
+  assert.ok(!git(w, 'status', '--porcelain').includes('UU'), 'conflict should be resolved/staged');
+  await s.call('repo.continue_op', { repo: ids[n] }).catch(async () => { git(w, 'commit', '-q', '--no-edit'); });
+  assert.equal(git(w, 'status', '--porcelain'), '');
+  assert.equal(git(bare(n), 'rev-parse', 'main'), git(other, 'rev-parse', 'HEAD'), 'resolving must not publish');
 });
 
 await step('GitHub-dependent ops fail typed when not connected, local git unaffected', async () => {

@@ -118,3 +118,16 @@ fn github_connect_stale_cache_disconnect_and_secret_handling() {
     assert_eq!(d["connected"], false);
     assert_eq!(ok(&s, "github.status", json!({}))["state"], "disconnected");
 }
+
+/// Donor defect 7: the donor exposed an arbitrary-command "integrated terminal". The spec forbids it.
+#[test]
+fn donor_regression_no_arbitrary_command_operation_exists() {
+    let t = t(); let s = svc(&t, None);
+    for op in ["terminal.run", "run_project_terminal_command", "exec", "shell"] {
+        let e = err(&s, op, json!({ "command": "echo pwned" }));
+        assert!(e.message.contains("unknown operation"), "{op}: {e:?}");
+    }
+    for op in ["repo.run", "repo.raw", "git.raw", "repo.terminal"] {
+        assert!(s.call(op, json!({ "command": "echo pwned" }), None).is_err(), "{op} must not succeed");
+    }
+}

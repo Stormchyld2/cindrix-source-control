@@ -9,7 +9,7 @@ Legend: **WIN** = passed on native Windows (GitHub-hosted `windows-latest`, Git 
 | Remembered mappings, restart persistence | WIN | Store and service restart tests. |
 | Offline edit / status / stage / commit / history | WIN | Engine + UI e2e (commit only staged files). |
 | Push / pull / fetch / sync | WIN (local bare remotes) | Engine tests and e2e explicit push. Not against github.com. |
-| Divergent branches, conflict resolution | WIN (engine) | Engine test: base/ours/theirs, resolve, continue/abort. UI conflict editor: no automated UI test yet. |
+| Divergent branches, conflict resolution | WIN (engine) | Engine test: base/ours/theirs, resolve, continue/abort. UI conflict editor: e2e flow resolves a real merge conflict through the UI ("Use both" / "Mark resolved") and asserts nothing is published; passes on Linux, Windows result recorded after the next CI run. |
 | File restore, destructive-op safeguards | WIN | Service refuses unconfirmed discard; e2e checks it. |
 | Tags / releases | WIN (tags local/push), GAP (GitHub releases) | Tag tests on real Git; release REST calls mock-tested only. |
 | Workflow dispatch, monitoring, logs, artifacts | GAP (real GitHub) | Mock-server tests only; spec forbids treating these as native evidence. |
@@ -23,4 +23,4 @@ Legend: **WIN** = passed on native Windows (GitHub-hosted `windows-latest`, Git 
 | Standalone vs embedded host contracts | Standalone only | Codex host adapter not implemented (out of scope: Codex repo untouched). |
 
 ## Known limitations
-Placeholder logo; no update check; no Actions test-result panel; no syntax highlighting; frontend unit tests are minimal; UI e2e covers a small number of flows.
+Donor-defect regression map: see [DONOR-ASSESSMENT.md](DONOR-ASSESSMENT.md). Placeholder logo; no update check; no Actions test-result panel; no syntax highlighting; frontend unit tests are minimal; UI e2e covers a small number of flows.
