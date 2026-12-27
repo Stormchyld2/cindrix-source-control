@@ -81,9 +81,15 @@ jobs:
           Set-Content -Path $probe -Value ok; if (-not (Test-Path $probe)) { throw "CindrixData is not writable" }; Remove-Item $probe
           Get-ChildItem "$d/CindrixData" -Recurse | Select-Object FullName | Out-String | Write-Host
           Stop-Process -Id $p.Id -Force
-      - name: Packaged exe end-to-end (restart persistence, data preservation, unusable data folder)
+      - name: Build release exe with WebView2 debug port (same commit, test-only window arguments)
         shell: bash
-        run: node tests/e2e/packaged.mjs target/release/cindrix-source-control.exe artifacts/packaged-check
+        env:
+          CARGO_TARGET_DIR: target-e2e
+          TAURI_CONFIG: '{"app":{"windows":[{"label":"main","title":"Cindrix Source Control","width":1440,"height":900,"minWidth":1000,"minHeight":640,"decorations":false,"resizable":true,"center":true,"additionalBrowserArgs":"--remote-debugging-port=9222 --remote-allow-origins=* --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"}]}}'
+        run: cargo build --release --locked -p cindrix-source-control --bin cindrix-source-control
+      - name: Packaged-app end-to-end (restart persistence, data preservation, unusable data folder)
+        shell: bash
+        run: node tests/e2e/packaged.mjs target-e2e/release/cindrix-source-control.exe artifacts/packaged-check
       - name: Assemble artifact with provenance
         shell: pwsh
         run: |

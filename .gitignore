@@ -26,3 +26,4 @@ Thumbs.db
 .idea/
 Cargo.lock.bak
 /artifacts/
+target-e2e

@@ -1,4 +1,6 @@
-// Drives the PACKAGED Windows exe (portable mode) through WebView2's remote-debugging port.
+// Drives a release-built Windows exe (portable mode) through WebView2's remote-debugging port. The binary is built from the
+// same commit and the same release profile as the shipped exe; only the window's additionalBrowserArgs differ (debug port),
+// because WebView2 ignores the environment-variable route when Tauri sets its own browser arguments.
 // Verifies: data folder created and writable at first launch, settings persist across real restarts,
 // existing user data is preserved, and an unusable data location stops startup instead of redirecting.
 import { createRequire } from 'node:module';
@@ -15,7 +17,7 @@ const exe = path.join(work, 'CindrixSourceControl.exe'); fs.copyFileSync(src, ex
 fs.writeFileSync(path.join(work, 'cindrix-portable.flag'), '');
 const data = path.join(work, 'CindrixData');
 const PORT = 9222; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT} --remote-allow-origins=*` };
+const env = { ...process.env };
 let lastPid = 0;
 const launch = () => { const c = spawn(exe, [], { env, stdio: 'ignore', detached: false }); lastPid = c.pid; return c; };
 const kill = (p) => { try { execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {} };
