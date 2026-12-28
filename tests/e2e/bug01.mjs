@@ -26,9 +26,10 @@ fs.writeFileSync(path.join(repo, 'a.txt'), 'one\ntwo\n'); fs.writeFileSync(path.
 // --- monitor
 const mon = path.join(work, 'monitor.jsonl'); const stopFile = path.join(work, 'monitor.stop');
 const monitor = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.resolve('tests/e2e/win-monitor.ps1'), '-Out', mon, '-StopFile', stopFile], { stdio: 'ignore' });
-await sleep(6000);
-const events = () => fs.readFileSync(mon, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l.replace(/^\uFEFF/, '')); } catch { return null; } }).filter(Boolean);
-const info = events().find((e) => e.kind === 'info' && e.msg === 'monitor started'); assert.ok(info, 'monitor did not start');
+const events = () => (fs.existsSync(mon) ? fs.readFileSync(mon, 'utf8') : '').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l.replace(/^\uFEFF/, '')); } catch { return null; } }).filter(Boolean);
+// PowerShell start-up plus compiling the Win32 helper can be slow on a busy runner: wait for the explicit ready event.
+let info; for (let i = 0; i < 120 && !info; i++) { info = events().find((e) => e.kind === 'info' && e.msg === 'monitor started'); if (!info) await sleep(500); }
+assert.ok(info, 'monitor did not start within 60 s');
 console.log('monitor started; process start trace available:', info.trace);
 
 // --- positive control: a deliberately visible console must be detected, otherwise this test proves nothing
