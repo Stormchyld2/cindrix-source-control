@@ -36,7 +36,7 @@
 
   const gitLabel = $derived(app.info?.git.installed ? `Git: v${app.info.git.version}` : 'Git: not found');
   const ghState = $derived(app.gh?.state ?? 'disconnected');
-  const ghLabel = $derived(ghState === 'connected' || ghState === 'rate_limited' ? 'Connected' : ghState === 'offline' ? 'Offline' : ghState === 'expired' ? 'Sign-in expired' : ghState === 'credential_missing' ? 'Reconnect needed' : 'Not connected');
+  const ghLabel = $derived(ghState === 'connected' || ghState === 'rate_limited' ? 'Connected' : ghState === 'offline' ? 'Offline' : ghState === 'expired' ? 'Sign-in expired' : ghState === 'credential_missing' ? 'Reconnect needed' : ghState === 'permission_limited' ? 'Limited permissions' : ghState === 'credential_error' ? 'Credential storage error' : 'Not connected');
   const wsState = $derived(app.status ? (app.status.clean ? `Clean (${app.status.branch ?? 'detached'})` : `${app.status.changes.length} uncommitted changes`) : app.active ? 'Loading…' : 'No repository selected');
 </script>
 
@@ -49,7 +49,7 @@
     <div class="stat"><span class="dot" class:ok={app.info?.git.installed} class:danger={app.info && !app.info.git.installed}></span> {gitLabel}</div>
     <div class="vr small"></div>
     <button class="stat linkish" onclick={() => app.go('settings')} aria-label="GitHub connection status">
-      <Github size={22} /> <span>GitHub: <b class:ok={ghState === 'connected' || ghState === 'rate_limited'} class:warn={ghState === 'offline' || ghState === 'expired' || ghState === 'credential_missing'} class:muted={ghState === 'disconnected'}>{ghLabel}</b>{#if app.gh?.account && ghState !== 'disconnected'} <span class="muted">({app.gh.account.login})</span>{/if}</span>
+      <Github size={22} /> <span>GitHub: <b class:ok={ghState === 'connected' || ghState === 'rate_limited'} class:warn={ghState === 'offline' || ghState === 'expired' || ghState === 'credential_missing' || ghState === 'permission_limited' || ghState === 'credential_error'} class:muted={ghState === 'disconnected'}>{ghLabel}</b>{#if app.gh?.account && ghState !== 'disconnected'} <span class="muted">({app.gh.account.login})</span>{/if}</span>
     </button>
     {#if !app.online}<span class="badge warn"><WifiOff size={12} /> Offline</span>{/if}
     {#if win}

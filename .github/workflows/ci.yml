@@ -90,6 +90,14 @@ jobs:
       - name: Packaged-app end-to-end (restart persistence, data preservation, unusable data folder)
         shell: bash
         run: node tests/e2e/packaged.mjs target-e2e/release/cindrix-source-control.exe artifacts/packaged-check
+      - name: BUG-02 native Credential Manager checks (service-level, then packaged app UI)
+        shell: bash
+        env:
+          SC_ALLOW_CREDMAN_WRITE: '1'
+        run: |
+          cargo test -p cindrix-core --test bug02 --locked -- --ignored native_credential_manager
+          cargo build -p cindrix-credentials --example cred_tool --locked
+          node tests/e2e/bug02.mjs target-e2e/release/cindrix-source-control.exe target/debug/examples/cred_tool.exe artifacts/bug02
       - name: BUG-01 native check (no console windows, no focus theft, auto-refresh really stops)
         shell: bash
         run: node tests/e2e/bug01.mjs target-e2e/release/cindrix-source-control.exe artifacts/bug01

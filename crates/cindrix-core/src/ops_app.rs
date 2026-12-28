@@ -155,19 +155,43 @@ impl Service {
         }
     }
 
+    /// Connection state. The credential in secure storage is the source of truth; the saved account record is only
+    /// metadata that can be rebuilt. If settings were lost (for example the data folder was deleted) a valid stored
+    /// token is recovered and validated here, without asking for the token again. An explicit Disconnect removes the
+    /// credential itself, so nothing can be "recovered" after one.
     fn github_status(&self) -> Res {
         let (s, _) = self.settings()?;
-        let Some(acct) = s.github.clone() else { return Ok(json!({ "connected": false, "state": "disconnected" })) };
-        if self.token()?.is_none() { return Ok(json!({ "connected": false, "state": "credential_missing", "account": acct, "message": "The saved token is missing from secure storage. Reconnect." })) }
+        let acct = s.github.clone();
+        let token = match self.token() {
+            Ok(t) => t,
+            Err(e) => return Ok(json!({ "connected": false, "state": "credential_error", "account": acct, "credential_present": null,
+                "message": format!("Secure credential storage could not be read: {}. Nothing was changed.", e.message) })),
+        };
+        if token.is_none() {
+            return Ok(match acct {
+                Some(a) => json!({ "connected": false, "state": "credential_missing", "account": a, "credential_present": false, "message": "The saved token is missing from secure storage. Reconnect." }),
+                None => json!({ "connected": false, "state": "disconnected", "credential_present": false }),
+            });
+        }
         match self.gh()?.identity() {
             Ok(id) => {
-                let acct2 = GithubAccount { scopes: id.scopes.clone(), ..acct };
-                let _ = self.update_settings(|s| { s.github = Some(acct2.clone()); Ok(()) });
-                Ok(json!({ "connected": true, "state": "connected", "account": acct2, "identity": id, "auth_storage": self.cfg.creds.backend() }))
+                let recovered = acct.is_none();
+                let rebuilt = GithubAccount {
+                    login: id.user.login.clone(), name: id.user.name.clone(), avatar_url: id.user.avatar_url.clone(), scopes: id.scopes.clone(),
+                    connected_at: acct.as_ref().map(|a| a.connected_at.clone()).unwrap_or_else(now_iso),
+                };
+                // Metadata is a cache of what GitHub says; failing to save it must not turn a working connection into an error.
+                let _ = self.update_settings(|s| { s.github = Some(rebuilt.clone()); Ok(()) });
+                Ok(json!({ "connected": true, "state": "connected", "account": rebuilt, "identity": id, "auth_storage": self.cfg.creds.backend(),
+                    "credential_present": true, "recovered": recovered, "checked_at": now_secs() }))
             }
-            Err(cindrix_github::GhError::Unauthorized) => Ok(json!({ "connected": false, "state": "expired", "account": acct, "message": "GitHub rejected the saved token. Reconnect with a new token." })),
-            Err(cindrix_github::GhError::Offline(m)) => Ok(json!({ "connected": false, "state": "offline", "account": acct, "message": format!("Offline: {m}") })),
-            Err(cindrix_github::GhError::RateLimited { reset }) => Ok(json!({ "connected": true, "state": "rate_limited", "account": acct, "reset": reset })),
+            Err(cindrix_github::GhError::Unauthorized) => Ok(json!({ "connected": false, "state": "expired", "account": acct, "credential_present": true,
+                "message": "GitHub rejected the saved token (it is expired, revoked or invalid). Reconnect with a new token." })),
+            Err(cindrix_github::GhError::Forbidden(m)) => Ok(json!({ "connected": false, "state": "permission_limited", "account": acct, "credential_present": true,
+                "message": format!("GitHub accepted the token but denied the request: {m}. Check the token's permissions and any organization approval.") })),
+            Err(cindrix_github::GhError::Offline(m)) => Ok(json!({ "connected": false, "state": "offline", "account": acct, "credential_present": true,
+                "message": format!("Offline: {m}. A saved token exists and will be checked again when GitHub is reachable.") })),
+            Err(cindrix_github::GhError::RateLimited { reset }) => Ok(json!({ "connected": true, "state": "rate_limited", "account": acct, "credential_present": true, "reset": reset })),
             Err(e) => Err(e.into()),
         }
     }
@@ -177,7 +201,7 @@ impl Service {
     fn list_remote_repos(&self, refresh: bool) -> Res {
         let (s, _) = self.settings()?;
         let mapped: serde_json::Map<String, Value> = s.mappings.iter().filter_map(|m| m.remote_full_name.as_ref().map(|f| (f.to_lowercase(), json!(m.id)))).collect();
-        let cached = || json!({ "repos": s.repo_cache.repos, "fetched_at": s.repo_cache.fetched_at, "mapped": mapped });
+        let cached = || json!({ "repos": s.repo_cache.repos, "fetched_at": s.repo_cache.fetched_at, "mapped": mapped, "source": "cached" });
         if !refresh && s.repo_cache.fetched_at.is_some() { let mut v = cached(); v["stale"] = json!(true); return Ok(v); }
         match self.gh().and_then(|g| g.list_repos().map_err(Into::into)) {
             Ok(list) => {
@@ -185,7 +209,7 @@ impl Service {
                 let t = now_secs();
                 let m2 = metas.clone();
                 self.update_settings(|s| { s.repo_cache.repos = m2; s.repo_cache.fetched_at = Some(t); Ok(()) })?;
-                Ok(json!({ "repos": metas, "fetched_at": t, "stale": false, "mapped": mapped }))
+                Ok(json!({ "repos": metas, "fetched_at": t, "stale": false, "mapped": mapped, "source": "live" }))
             }
             Err(e) => {
                 // Offline, rate limit, expired auth: show cached metadata clearly marked stale with the reason.

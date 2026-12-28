@@ -82,8 +82,8 @@
 {#snippet ghCard()}
   <section class="panel card"><h3><Github size={18} /> GitHub Connection</h3>
     {#if ghOk}<div class="row"><CircleCheck size={22} class="ok" /><b>Connected as {app.gh?.account?.login}</b></div>
-    {:else if app.gh?.state === 'offline'}<div class="banner warn">{app.gh.message} — showing saved account <b>{app.gh.account?.login}</b>. Local work is unaffected.</div>
-    {:else if app.gh?.state === 'expired' || app.gh?.state === 'credential_missing'}<div class="banner warn"><TriangleAlert size={18} /> {app.gh.message}</div>
+    {:else if app.gh?.state === 'offline'}<div class="banner warn">{app.gh.message}{#if app.gh.account} Showing saved account <b>{app.gh.account.login}</b>.{/if} Local work is unaffected.</div>
+    {:else if app.gh && ['expired', 'credential_missing', 'permission_limited', 'credential_error'].includes(app.gh.state)}<div class="banner warn"><TriangleAlert size={18} /> {app.gh.message}</div>
     {:else}<div class="muted">Not connected. Local Git works without an account. Connect to list private repositories, create repositories, and use Actions and Releases.</div>{/if}
     {#if app.gh?.account && app.gh.state !== 'disconnected'}
       <div class="kv"><span class="muted">Account</span><span>{app.gh.account.login}{#if app.gh.account.name} <span class="muted">({app.gh.account.name})</span>{/if}</span>
@@ -92,16 +92,19 @@
         <span class="muted">Rate limit</span><span>{#if rl?.limit}{rl.remaining?.toLocaleString()} / {rl.limit.toLocaleString()}{rlMin !== null ? ` (resets in ${rlMin} min)` : ''}<div class="bar"><div style:width="{rlPct}%"></div></div>{:else}—{/if}</span></div>
       {#each app.gh.identity?.notes ?? [] as n}<div class="banner warn" style="font-size:13px"><TriangleAlert size={16} /> {n}</div>{/each}
     {/if}
-    {#if showConnect || !app.gh?.account || app.gh.state === 'disconnected'}
+    {#if showConnect || app.gh?.state === 'disconnected' || app.gh?.state === 'expired' || app.gh?.state === 'credential_missing' || (!app.gh?.account && !app.gh?.credential_present)}
       <div class="col"><label class="label" for="tk">Personal access token</label>
         <input id="tk" class="field mono" type="password" bind:value={token} placeholder="ghp_… or github_pat_…" autocomplete="off" spellcheck="false" />
         <div class="faint" style="font-size:13px">Needs <span class="kbd">repo</span> and <span class="kbd">workflow</span> (classic) or Contents, Actions and Administration (fine-grained). It is verified with GitHub, then stored only in {app.info?.credential_backend}. It is never written to settings, logs or command lines.</div>
         <div class="row"><button class="btn primary" disabled={!token.trim() || connecting} onclick={connect}>Connect</button><button class="btn" onclick={() => runtime().host.openUrl('https://github.com/settings/tokens/new?scopes=repo,workflow&description=Cindrix%20Source%20Control')}>Create a token on GitHub <ExternalLink size={13} /></button>{#if showConnect}<button class="btn ghost" onclick={() => { showConnect = false; token = ''; }}>Cancel</button>{/if}</div></div>
     {/if}
+    <div class="kv" style="margin-top:10px"><span class="muted">GitHub API</span><span>{#if app.gh?.state === 'connected' || app.gh?.state === 'rate_limited'}Live: connected{#if app.gh.checked_at} (checked {fullTs(app.gh.checked_at)}){/if}{:else}{app.gh?.state?.replace('_', ' ') ?? 'unknown'}{/if}</span>
+      <span class="muted">Repository list</span><span>{#if app.remoteList?.source === 'live' && !app.remoteList.stale}Live ({app.remoteList.repos.length} repositories){:else if app.remoteList?.fetched_at}Saved copy from {fullTs(app.remoteList.fetched_at)} (not live){:else}Not loaded{/if}</span>
+      <span class="muted">Git transport</span><span>{p?.git_transport === 'git-helper' ? 'Your Git credential helper / SSH' : 'Stored token via secure helper'} — separate from the API; use <b>Test Git</b> on the Git tab to check it</span></div>
     <div class="row">
       <button class="btn" disabled={!app.gh?.account} onclick={() => (showConnect = true)}><RefreshCw size={15} /> Re-authenticate</button>
-      <button class="btn" onclick={app.refreshGithub}>Refresh</button>
-      <button class="btn danger" disabled={!app.gh?.account} onclick={() => (discon = true)}><Trash2 size={15} /> Disconnect</button></div>
+      <button class="btn" onclick={() => app.refreshGithub(true)}>Refresh</button>
+      <button class="btn danger" disabled={!app.gh?.account && !app.gh?.credential_present} onclick={() => (discon = true)}><Trash2 size={15} /> Disconnect</button></div>
     <div class="sep"></div>
     <b>Git transport (separate from the API sign-in)</b>
     <div class="row"><label class="grow" for="gt">Fetch / pull / push authenticate with</label><select id="gt" class="field" style="width:240px" value={p?.git_transport} onchange={(e) => save({ git_transport: e.currentTarget.value as never })}><option value="app-token">My GitHub token (via secure helper)</option><option value="git-helper">Git credential helper / SSH</option></select></div>

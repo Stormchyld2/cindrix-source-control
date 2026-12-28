@@ -4,7 +4,7 @@ import { runtime } from '../host/runtime';
 import type { AppInfo, GithubStatus, MappingSummary, Preferences, RemoteRepoList, RepoStatus } from '../types';
 
 export type Screen = 'repositories' | 'changes' | 'history' | 'branches' | 'actions' | 'releases' | 'settings';
-export interface Toast { id: number; kind: 'success' | 'error' | 'info'; title: string; hint?: string; screen?: string }
+export interface Toast { id: number; kind: 'success' | 'error' | 'info' | 'warning'; title: string; hint?: string; screen?: string }
 export interface BusyOp { id: string; label: string; cancellable: boolean }
 
 let seq = 1;
@@ -55,8 +55,20 @@ class AppState {
     this.prefs = st.settings.preferences; this.settingsWarning = st.warning ?? this.info.settings_warning;
   }
 
-  async refreshGithub() {
+  async refreshGithub(feedback = false) {
     try { this.gh = await api.github.status(); } catch (e) { this.gh = { connected: false, state: 'offline', message: friendly(e).title }; }
+    if (feedback) this.githubFeedback();
+    return this.gh;
+  }
+
+  /** Tell the user what a manual GitHub check found. Never silent. */
+  githubFeedback() {
+    const g = this.gh; if (!g) return;
+    const who = g.account?.login ?? 'your account';
+    if (g.state === 'connected') this.toast('success', g.recovered ? `Recovered your saved GitHub sign-in as ${who}.` : `GitHub API reachable: connected as ${who}.`, g.recovered ? 'The token in secure storage was still valid, so you did not need to enter it again.' : undefined);
+    else if (g.state === 'rate_limited') this.toast('warning', 'GitHub is connected but its rate limit was reached.', 'It resets automatically.');
+    else if (g.state === 'disconnected') this.toast('info', 'Not connected to GitHub.', 'Local Git works without an account. Connect in Settings > GitHub.', 'settings');
+    else this.toast('warning', g.message ?? 'GitHub could not be checked.', g.state === 'offline' ? 'Your saved token is kept. Local work is unaffected.' : 'Open Settings > GitHub to fix this.', g.state === 'offline' ? undefined : 'settings');
   }
 
   async refreshMappings() {

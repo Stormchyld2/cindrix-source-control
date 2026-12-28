@@ -45,8 +45,14 @@
 
   async function refresh() {
     refreshing = true;
-    await app.refreshMappings(); await app.refreshGithub();
-    try { app.remoteList = await api.github.repos(true); } catch (e) { app.fail(e); }
+    await app.refreshMappings();
+    const g = await app.refreshGithub(false);
+    try {
+      const r = await api.github.repos(true); app.remoteList = r;
+      if (r.source === 'live' && !r.stale) app.toast('success', `Refreshed from GitHub: ${r.repos.length} repositories (live).`, g.recovered ? 'Your saved GitHub sign-in was recovered automatically.' : undefined);
+      else if (r.error) app.toast('warning', `Could not refresh from GitHub${g.message ? `: ${g.message}` : ''}`, r.fetched_at ? `Showing the saved list from ${fullTs(r.fetched_at)}. Local repositories were refreshed.` : 'No saved list is available. Local repositories were refreshed.', 'settings');
+      else app.toast('info', 'Local repositories refreshed.');
+    } catch (e) { app.fail(e); }
     refreshing = false;
   }
   async function open(m: MappingSummary, screen: 'changes' | 'repositories' = 'changes') { if (await app.setActive(m.id)) app.go(screen); }
@@ -95,8 +101,11 @@
     <button class="btn icon" aria-label="Refresh" title="Refresh from GitHub" onclick={refresh} disabled={refreshing}><RefreshCw size={16} class={refreshing ? 'spin' : ''} /></button>
   </div>
 
+  {#if app.remoteList?.error && !app.remoteList.fetched_at}
+    <div class="banner warn"><Clock size={18} /><div class="selectable">The GitHub repository list is not available: {app.gh?.message ?? app.remoteList.error.message ?? app.remoteList.error.kind.replace('_', ' ')}. Local repositories and Git transport are not affected.</div><button class="btn small" onclick={() => app.go('settings')}>Open Settings</button></div>
+  {/if}
   {#if stale && app.remoteList?.fetched_at}
-    <div class="banner warn"><Clock size={18} /><div class="selectable">Showing cached GitHub repository list from <b>{fullTs(app.remoteList.fetched_at)}</b>. It is not live{#if app.remoteList.error}: {app.remoteList.error.kind === 'offline' ? 'GitHub could not be reached' : app.remoteList.error.kind === 'not_connected' ? 'GitHub is not connected' : app.remoteList.error.kind.replace('_', ' ')}{/if}.</div><button class="btn small" onclick={refresh}>Retry</button></div>
+    <div class="banner warn"><Clock size={18} /><div class="selectable">Showing cached GitHub repository list from <b>{fullTs(app.remoteList.fetched_at)}</b>. It is not live ({app.remoteList.source === 'cached' && !app.remoteList.error ? 'not refreshed yet' : 'GitHub API check failed'}){#if app.remoteList.error}: {app.remoteList.error.kind === 'offline' ? 'GitHub could not be reached' : app.remoteList.error.kind === 'not_connected' ? 'GitHub is not connected' : app.remoteList.error.kind.replace('_', ' ')}{/if}.</div><button class="btn small" onclick={refresh}>Retry</button></div>
   {/if}
 
   <div class="list" class:grid={view === 'grid'} role="list">

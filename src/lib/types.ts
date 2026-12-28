@@ -31,7 +31,7 @@ export interface RemoteRepo {
   id: number; full_name: string; owner: string; name: string; private: boolean; is_template: boolean; default_branch: string;
   html_url: string; clone_url: string; description: string | null; pushed_at: string | null; permission_push: boolean;
 }
-export interface RemoteRepoList { repos: RemoteRepo[]; fetched_at: number | null; stale: boolean; mapped: Record<string, string>; error?: { kind: string; detail?: unknown } }
+export interface RemoteRepoList { repos: RemoteRepo[]; fetched_at: number | null; stale: boolean; mapped: Record<string, string>; source?: 'live' | 'cached'; error?: { kind: string; message?: string; detail?: unknown } }
 
 export interface Preferences {
   theme: string; interface_scale: number; diff_view: 'side-by-side' | 'unified'; default_branch_name: string; workspace_location: string;
@@ -42,10 +42,11 @@ export interface Preferences {
 export interface GitInfo { installed: boolean; version?: string; path?: string; error?: string; remediation?: string }
 export interface AppInfo { version: string; git: GitInfo; credential_backend: string; credentials_secure: boolean; settings_path: string; settings_warning: string | null; os: string; arch: string }
 export interface GithubStatus {
-  connected: boolean; state: 'disconnected' | 'connected' | 'expired' | 'offline' | 'credential_missing' | 'rate_limited';
+  connected: boolean; state: 'disconnected' | 'connected' | 'expired' | 'offline' | 'credential_missing' | 'rate_limited' | 'permission_limited' | 'credential_error';
   account?: { login: string; name: string | null; avatar_url: string | null; scopes: string[]; connected_at: string };
   identity?: { user: { login: string }; scopes: string[]; fine_grained: boolean; rate_limit: { limit: number | null; remaining: number | null; reset: number | null }; notes: string[] };
   message?: string; auth_storage?: string; reset?: number;
+  /** Is a token present in secure storage (null: could not be read)? */ credential_present?: boolean | null; recovered?: boolean; checked_at?: number;
 }
 
 export interface Workflow { id: number; name: string; path: string; state: string }
