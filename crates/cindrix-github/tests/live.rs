@@ -25,9 +25,14 @@ fn live_repo_runs_jobs_logs_and_artifacts() {
     let mut checked_logs = false; let mut checked_art = false;
     for run in runs.iter().filter(|x| x.status.as_deref() == Some("completed")) {
         let jobs = c.list_jobs(&o, &r, run.id).expect("list_jobs");
-        if !checked_logs { if let Some(j) = jobs.first() {
-            let log = c.job_log(&o, &r, j.id).expect("job_log");
-            assert!(!log.is_empty()); checked_logs = true; } }
+        // Jobs that never started (e.g. blocked by an Actions budget) or whose logs expired have no log: that is a
+        // normal state the app reports as "no log available", so skip them and read one that has a log.
+        if !checked_logs { for j in &jobs {
+            match c.job_log(&o, &r, j.id) {
+                Ok(log) => { assert!(!log.is_empty()); checked_logs = true; break; }
+                Err(GhError::NotFound(_)) => continue,
+                Err(e) => panic!("job_log: {e:?}"),
+            } } }
         if !checked_art {
             let arts = c.list_artifacts(&o, &r, run.id).expect("list_artifacts");
             if let Some(a) = arts.iter().find(|a| !a.expired && a.size_in_bytes < 20_000_000) {
