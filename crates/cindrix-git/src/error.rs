@@ -22,6 +22,16 @@ pub enum GitError {
     AuthFailed(String),
     #[error("Network failure: {0}")]
     Network(String),
+    #[error("You appear to be offline: {0}")]
+    Offline(String),
+    #[error("The token or account is not allowed to do this: {0}")]
+    InsufficientPermissions(String),
+    #[error("The repository could not be accessed with these credentials: {0}")]
+    RepoAccess(String),
+    #[error("The branch is protected on the remote: {0}")]
+    BranchProtected(String),
+    #[error("The remote rejected the update: {0}")]
+    RemoteRejected(String),
     #[error("Push rejected because the remote has work you do not have: {0}")]
     PushRejected(String),
     #[error("Remote '{name}' already points to a different URL ({existing}); it was not changed")]

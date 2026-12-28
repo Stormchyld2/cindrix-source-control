@@ -337,3 +337,25 @@ fn sync_publishes_then_stops_when_behind_on_conflict() {
     assert!(rep.pushed && rep.fetched && !rep.pulled);
     assert_eq!(a.status().unwrap().upstream.as_deref(), Some("origin/main"));
 }
+
+/// Real Git against a real remote whose pre-receive hook behaves like GitHub's branch protection / a generic rejection.
+#[test]
+fn remote_policy_rejections_are_classified_by_what_actually_happened() {
+    let e = env();
+    for (hook_msg, expect) in [
+        ("remote: error: GH006: Protected branch update failed for refs/heads/main.", "BranchProtected"),
+        ("remote: custom policy says no", "RemoteRejected"),
+    ] {
+        let remote = bare(&e, &format!("pol-{expect}.git"));
+        let hook = remote.join("hooks").join("pre-receive");
+        std::fs::write(&hook, format!("#!/bin/sh\necho \"{hook_msg}\" >&2\nexit 1\n")).unwrap();
+        #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap(); }
+        let a = clone_of(&e, &remote, &format!("pol-a-{expect}"));
+        put(&a, "f.txt", "x\n"); commit_all(&a, "c");
+        let err = a.push("origin", "main", true).unwrap_err();
+        let name = format!("{err:?}"); assert!(name.starts_with(expect), "expected {expect}, got {name}");
+        assert!(!matches!(err, GitError::Network(_) | GitError::Offline(_)), "a remote policy rejection must never read as a network error");
+        // the local commit is intact
+        assert_eq!(a.log(&LogQuery { limit: 5, ..Default::default() }).unwrap().len(), 1);
+    }
+}

@@ -3,7 +3,9 @@ name: CI and Windows portable build
 on:
   push:
     branches: [claude/project-thread-hanja9, main]
+    paths-ignore: ['**/*.md', 'docs/**', 'images/**', '.gitignore']
   pull_request:
+    paths-ignore: ['**/*.md', 'docs/**', 'images/**', '.gitignore']
   workflow_dispatch:
 
 permissions:
@@ -107,6 +109,7 @@ jobs:
           name: bug01-evidence-${{ github.sha }}
           path: artifacts/bug01/summary.json
           if-no-files-found: warn
+          retention-days: 7
       - name: Assemble artifact with provenance
         shell: pwsh
         run: |
@@ -128,9 +131,11 @@ jobs:
           name: CindrixSourceControl-portable-${{ github.sha }}
           path: artifacts/CindrixSourceControl-portable
           if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: launch-check-${{ github.sha }}
           path: artifacts/launch-check.png
           if-no-files-found: warn
+          retention-days: 7
