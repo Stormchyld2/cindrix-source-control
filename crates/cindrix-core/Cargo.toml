@@ -14,6 +14,8 @@ cindrix-git = { path = "../cindrix-git" }
 cindrix-github = { path = "../cindrix-github" }
 cindrix-credentials = { path = "../cindrix-credentials" }
 cindrix-store = { path = "../cindrix-store" }
+regex = "1"
+base64 = "0.22"
 
 [dev-dependencies]
 tempfile.workspace = true

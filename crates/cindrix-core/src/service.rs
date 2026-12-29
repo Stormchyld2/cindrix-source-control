@@ -119,6 +119,7 @@ impl Service {
             "app" | "settings" | "git" | "github" | "mapping" | "remote_repos" | "repo_mgmt" => self.app_op(op, a, c),
             "repo" => self.repo_op(op, a, c),
             "actions" | "releases" => self.actions_op(op, a, c),
+            "fs" => self.fs_op(op, a, c),
             _ => Err(ApiError::invalid(format!("unknown operation '{op}'"))),
         }
     }

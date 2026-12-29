@@ -5,6 +5,7 @@ mod args;
 mod error;
 mod ops_actions;
 mod ops_app;
+mod ops_fs;
 mod ops_repo;
 mod service;
 mod summary;
