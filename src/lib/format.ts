@@ -37,3 +37,8 @@ export function fileName(p: string) { return p.split('/').pop() ?? p; }
 export function dirName(p: string) { const i = p.lastIndexOf('/'); return i < 0 ? '' : p.slice(0, i + 1); }
 export function initials(name: string) { return name.replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?'; }
 export function fullTs(unix: number | null) { return unix ? fmtDateTime(new Date(unix * 1000).toISOString()) : 'never'; }
+
+export function debounce<A extends unknown[]>(fn: (...a: A) => void, ms: number): (...a: A) => void {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  return (...a: A) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+}

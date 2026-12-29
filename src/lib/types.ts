@@ -71,3 +71,11 @@ export interface Release {
   id: number; tag_name: string; name: string | null; body: string | null; draft: boolean; prerelease: boolean; target_commitish: string | null;
   created_at: string | null; published_at: string | null; html_url: string; assets: ReleaseAsset[];
 }
+
+export interface FsEntry { name: string; path: string; kind: 'dir' | 'file'; symlink: boolean; size: number; mtime_ms: number }
+export type FsRead =
+  | { binary: false; text: string; encoding: string; eol: 'lf' | 'crlf' | 'mixed'; latin1_fallback: boolean; size: number; mtime_ms: number; hash: string; too_large?: undefined }
+  | { binary: true; size: number; mtime_ms: number; too_large?: undefined }
+  | { too_large: true; size: number; mtime_ms: number; note: string; binary?: undefined };
+export interface FsSearchResult { files: { path: string; matches: { line: number; col: number; len: number; text: string }[] }[]; total: number; truncated: boolean }
+export interface RecoveredBuffer { repo: string; path: string; text: string; base_mtime_ms: number | null; saved_at: number }

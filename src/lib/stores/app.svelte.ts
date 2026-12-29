@@ -3,7 +3,7 @@ import { friendly, errKind } from '../errors';
 import { runtime } from '../host/runtime';
 import type { AppInfo, GithubStatus, MappingSummary, Preferences, RemoteRepoList, RepoStatus } from '../types';
 
-export type Screen = 'repositories' | 'changes' | 'history' | 'branches' | 'actions' | 'releases' | 'settings';
+export type Screen = 'repositories' | 'files' | 'changes' | 'history' | 'branches' | 'actions' | 'releases' | 'settings';
 export interface Toast { id: number; kind: 'success' | 'error' | 'info' | 'warning'; title: string; hint?: string; screen?: string; scope?: string; count?: number }
 /** A kept record of every notification, so an error that was dismissed or timed out can still be read (Notification history). */
 export interface NoteRec { id: number; at: number; kind: Toast['kind']; title: string; hint?: string; code?: string; detail?: string; count: number }
@@ -31,6 +31,8 @@ class AppState {
   lastRefresh = $state<number>(0);
   /** bumps whenever repository content changes so screens reload. */
   rev = $state(0);
+  /** A file the Changes page should select when it opens (set by the Files page Commit action). */
+  pendingSelect = $state<string | null>(null);
 
   active = $derived(this.mappings.find((m) => m.id === this.activeId) ?? null);
   changeCount = $derived(this.status?.changes.length ?? this.active?.changes ?? 0);

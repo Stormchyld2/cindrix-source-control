@@ -98,6 +98,7 @@ fn make_matcher(a: &Args) -> Result<regex::Regex, ApiError> {
 impl Service {
     pub(crate) fn fs_op(&self, op: &str, a: &Args, c: CancelToken) -> Res {
         if op == "fs.restore" || op == "fs.trash_list" { return self.fs_trash_op(op, a); }
+        if op.starts_with("fs.layout") || op.starts_with("fs.recovery") { return self.fs_state_op(op, a); }
         let root = self.resolve_path(a)?;
         match op {
             "fs.list" => {
@@ -193,6 +194,32 @@ impl Service {
             }
             "fs.search" | "fs.replace" => self.fs_search(op, a, c, &root),
             _ => Err(ApiError::invalid(format!("unknown operation '{op}'"))),
+        }
+    }
+
+    /// Workspace layout (one JSON file) and unsaved-buffer recovery copies. Both live in the app data folder as plain JSON.
+    fn fs_state_op(&self, op: &str, a: &Args) -> Res {
+        let base = self.cfg.data_dir.clone();
+        let key = |s: &str| -> String { let mut h: u64 = 0xcbf29ce484222325; for b in s.bytes() { h ^= b as u64; h = h.wrapping_mul(0x100000001b3); } format!("{h:016x}") };
+        match op {
+            "fs.layout_get" => Ok(match fs::read_to_string(base.join("layout.json")) { Ok(t) => serde_json::from_str::<Value>(&t).map(|l| json!({ "layout": l })).unwrap_or_else(|_| json!({ "layout": null, "warning": "The saved layout could not be read, so defaults are used. The unreadable file was kept." })), Err(_) => json!({ "layout": null }) }),
+            "fs.layout_set" => {
+                let l = a.raw("layout").ok_or_else(|| ApiError::invalid("missing layout"))?; let t = serde_json::to_string(l).map_err(|e| ApiError::new("io", e.to_string()))?;
+                if t.len() > 1_000_000 { return Err(ApiError::invalid("layout too large")); }
+                fs::create_dir_all(&base).map_err(|e| io(e, "Saving the layout"))?; atomic_write(&base.join("layout.json"), t.as_bytes())?; Ok(json!({ "ok": true }))
+            }
+            "fs.recovery_save" => {
+                let (repo, path) = (a.s("repo")?, a.s("path")?); let text = a.raw("text").and_then(|v| v.as_str()).unwrap_or("");
+                if text.len() > 8_000_000 { return Ok(json!({ "ok": false })); }
+                let d = base.join("recovery").join(key(&repo)); fs::create_dir_all(&d).map_err(|e| io(e, "Saving a recovery copy"))?;
+                atomic_write(&d.join(format!("{}.json", key(&path))), json!({ "repo": repo, "path": path, "text": text, "base_mtime_ms": a.ou("base_mtime_ms"), "saved_at": std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0) }).to_string().as_bytes())?; Ok(json!({ "ok": true }))
+            }
+            "fs.recovery_list" => {
+                let d = base.join("recovery").join(key(&a.s("repo")?)); let mut v = vec![];
+                if let Ok(rd) = fs::read_dir(&d) { for e in rd.flatten() { if let Ok(t) = fs::read_to_string(e.path()) { if let Ok(j) = serde_json::from_str::<Value>(&t) { v.push(j); } } } }
+                Ok(json!({ "buffers": v }))
+            }
+            _ => { let f = base.join("recovery").join(key(&a.s("repo")?)).join(format!("{}.json", key(&a.s("path")?))); let _ = fs::remove_file(f); Ok(json!({ "ok": true })) }
         }
     }
 

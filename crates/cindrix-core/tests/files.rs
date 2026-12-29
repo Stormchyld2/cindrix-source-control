@@ -102,3 +102,17 @@ fn search_respects_gitignore_and_replace_touches_only_listed_files() {
     assert!(t.c("fs.replace", json!({"query":"x","replacement":"y","files":[]})).is_err());
     let r = t.ok("fs.replace", json!({"query":"wyrm","replacement":"dragon","files":["ignored/c.md","bin.dat"]})); assert_eq!(r["skipped"].as_array().unwrap().len(), 2, "ignored/binary files are never edited");
 }
+
+#[test]
+fn layout_and_unsaved_buffer_recovery_persist_as_plain_json() {
+    let t = t();
+    assert_eq!(t.s.call("fs.layout_get", json!({}), None).unwrap()["layout"], Value::Null);
+    t.s.call("fs.layout_set", json!({"layout": {"nav": {"collapsed": true}, "explorer": {"width": 280}}}), None).unwrap();
+    assert_eq!(t.s.call("fs.layout_get", json!({}), None).unwrap()["layout"]["explorer"]["width"], 280);
+    fs::write(t._d.path().join("data/layout.json"), "{broken").unwrap();
+    let r = t.s.call("fs.layout_get", json!({}), None).unwrap(); assert!(r["warning"].is_string() && r["layout"].is_null(), "corrupt layout falls back safely");
+    assert_eq!(fs::read_to_string(t._d.path().join("data/layout.json")).unwrap(), "{broken", "the unreadable file is preserved");
+    t.ok("fs.recovery_save", json!({"path": "doc.md", "text": "unsaved words", "base_mtime_ms": 5}));
+    let l = t.ok("fs.recovery_list", json!({})); assert_eq!(l["buffers"][0]["text"], "unsaved words"); assert_eq!(l["buffers"][0]["path"], "doc.md");
+    t.ok("fs.recovery_clear", json!({"path": "doc.md"})); assert!(t.ok("fs.recovery_list", json!({}))["buffers"].as_array().unwrap().is_empty());
+}
