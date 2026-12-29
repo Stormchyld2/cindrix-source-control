@@ -30,5 +30,29 @@ Legend: **WIN** = passed on native Windows (GitHub-hosted `windows-latest`, Git 
 | Settings persistence across restarts (packaged app) | WIN | `tests/e2e/packaged.mjs` drives a release build of the same commit (identical except test-only WebView2 debug-port window arguments, because WebView2 ignored the environment-variable route): changes a setting in the real UI, kills the app, relaunches, reads it back in the UI and in `settings.json`; a pre-existing file in `CindrixData` is preserved; with `CindrixData` replaced by a file the app does not start, the file is untouched and nothing is created under `%APPDATA%`. 3/3 steps passed. |
 | Standalone vs embedded host contracts | Standalone only | Codex host adapter not implemented (Codex repo untouched by instruction). |
 
+## Directive packages (2026-12-29) — evidence at commit `2b6a0b9cea2082354a012db4a44c088889ac0b66`, native Windows CI run [52573694387](https://github.com/Stormchyld2/cindrix-source-control/actions/runs/52573694387)
+
+All rows: **WIN** = passed on `windows-latest` in that run (Rust tests, then each end-to-end script against the real Rust service with real files, Git and processes); **OWNER** = only the owner can confirm; **GAP** = not built. Nothing here is owner-accepted.
+
+| Requirement | Status | Evidence / limitation |
+|---|---|---|
+| Files: explorer, tabs, Monaco editing, save safety, external-change detection, search/replace, split, maximize, Markdown (incl. synced scroll), commit action | WIN | `tests/e2e/files.mjs` (10 steps); Rust `tests/files.rs` (5: path confinement, atomic save refusing changed files, recoverable delete, search/replace scope, layout/recovery) |
+| Files: remote-only browsing, font and shortcut settings, language packs (§7.3), image insertion/release assets | GAP | See requirements register |
+| Commit & Push (§8) | WIN | `tests/e2e/commitpush.mjs`: success pushes; failing pre-commit hook pushes nothing; rejecting pre-receive hook keeps the local commit and Push then succeeds |
+| Process service: capture, exit codes, secret masking, cancel (tree kill), confirmation gate, confinement, no-shell argument safety | WIN | Rust `tests/process.rs` (8) |
+| Terminal / Output / Problems: docked and floating, processes survive hide/reload, off-screen positions clamped | WIN (line-based terminal) | `tests/e2e/tools.mjs` (6) with real PowerShell. xterm/ConPTY, native secondary windows, multi-monitor (amendment item 12): GAP |
+| Environment page (§9) | WIN | `tests/e2e/devpages.mjs` + Rust `tests/dev.rs` (4): manifest/lockfile parsing, honest warnings, version probes only on request, remediation shows the exact command and does nothing on Cancel. MSVC prerequisite check: GAP |
+| Code Testing page (§10) | WIN | `devpages.mjs`: detected scripts by category, runs, failure exit codes, saved tasks, pre-release validation sequence, stop-on-failure, persistence, module toggle. Modifying-task confirmation: Rust test (confirmation gate) |
+| Interface: collapsible nav, Switch Workspace, header logo | WIN | `nav.mjs` (7 steps). Owner-supplied logo is a downscaled derived copy |
+| Launch maximized, first and second launch (§4.2) | WIN (CI desktop) / OWNER | `packaged.mjs` asserts inner width ≥ available width on a real release exe: **first launch inner 1028×779 against 1024×720 available, collapsed nav; second launch inner width 1028 against 1024 available**. The CI desktop is small (1024×720 available); confirm on your monitors |
+| Layout at supported resolutions and scales (§4.4) | WIN (browser viewports) / OWNER (native DPI) | `resolutions.mjs`: 1280×720, 1366×768, 1536×864 (125 %), 1600×900, 1280×720 (150 %), 1920×1080, 2560×1440, 1707×960 (150 %); no horizontal overflow, nav on screen, off-screen panel recovered; screenshots in artifact `resolution-screenshots-2b6a0b9cea2082354a012db4a44c088889ac0b66` |
+| Repository creation, visibility change, branch rename (§5) | WIN against a mock GitHub / **not verified live** | `tests/repo_mgmt.rs` (5), `repomgmt.mjs`. No live repository was created or changed; verify on a disposable repository |
+| Remote tag states, release targets, artifact states, notifications, token selector, diff/status fixes (§3) | WIN | `tags.mjs`, `diffstate.mjs`, vitest (11 tests), engine tests (22) |
+| Git failure classification (§3) | WIN | Engine test using real pre-receive hooks plus unit tests; GitHub-specific 403/404 wording not exercised live |
+| Optional modules (§12) | WIN | `devpages.mjs` last step |
+| No SQL/SQLite (§15) | WIN | `Cargo.lock` and `pnpm-lock.yaml` contain no SQLite packages (checked 2026-12-29 after adding Monaco, markdown-it, DOMPurify) |
+| Offline operation | WIN (design + tests) | All editor, Markdown, task and process features use local resources only; Markdown does not fetch remote images; Monaco is bundled (no CDN) |
+| Portable executable and provenance | WIN | Artifact `CindrixSourceControl-portable-2b6a0b9cea2082354a012db4a44c088889ac0b66`; SHA-256 of the exe: **`A1D5E9E6B61E9F2C933A76052469CBF5E550EA948B0A5095E626B0D067012B96`** (also in `PROVENANCE.txt` in the artifact and printed in the job log) |
+
 ## Known limitations
 Donor-defect regression map: see [DONOR-ASSESSMENT.md](DONOR-ASSESSMENT.md). Placeholder logo; no update check; no Actions test-result panel; no syntax highlighting; frontend unit tests are minimal; UI e2e covers a small number of flows.
