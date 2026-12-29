@@ -1,6 +1,6 @@
 # Cindrix Source Control — Beginner's User Guide
 
-You do not need to know Git commands or programming to use this guide. Follow the numbered steps for the job you want to accomplish. This guide covers the current portable Windows application and the operations exercised so far. It will grow as additional features are verified.
+You do not need to know Git commands or programming to use this guide. Follow the numbered steps for the job you want to accomplish. This guide describes what the current portable Windows application actually does. Features that are not built yet are listed in section 20 rather than described as if they existed.
 
 ## Contents
 - [1. Understand the basics](#1-understand-the-basics)
@@ -15,9 +15,14 @@ You do not need to know Git commands or programming to use this guide. Follow th
 - [10. Create and switch branches](#10-create-and-switch-branches)
 - [11. Merge branches](#11-merge-branches)
 - [12. Resolve merge conflicts](#12-resolve-merge-conflicts)
-- [13. Everyday workflow](#13-everyday-workflow)
-- [14. Troubleshooting](#14-troubleshooting)
-- [15. Other features and project documentation](#15-other-features-and-project-documentation)
+- [13. Edit files in the app](#13-edit-files-in-the-app)
+- [14. Release and repository management](#14-release-and-repository-management)
+- [15. Terminal, Output and Problems](#15-terminal-output-and-problems)
+- [16. Check the project's environment](#16-check-the-projects-environment)
+- [17. Run checks, tests and builds](#17-run-checks-tests-and-builds)
+- [18. Everyday workflow](#18-everyday-workflow)
+- [19. Troubleshooting](#19-troubleshooting)
+- [20. Other features and project documentation](#20-other-features-and-project-documentation)
 
 ## 1. Understand the basics
 
@@ -127,18 +132,35 @@ Select the intended repository in Repositories or the available workspace select
 
 ## 5. Understand the screen
 
-| Screen/control | What it is for |
+### The navigation strip on the left
+
+The window opens maximized. The strip on the left starts **collapsed**: a narrow column of icons. Hover an icon to see its name. Click the **Expand navigation** icon at the bottom to show the labels and the Workspace card, and **Collapse navigation** to shrink it again. Your choice is remembered. Expanding or collapsing never closes a page and never loses what you were typing.
+
+| Icon / label | What it is for |
 |---|---|
-| Repositories | Discover, clone, open and map repositories. |
+| Repositories | Discover, clone, open, create and map repositories. |
+| Files | Browse and edit the repository's files (section 13). |
 | Changes | Review working files, stage/unstage, discard and commit. |
 | History | Inspect commits, file changes and older versions; restore or revert. |
-| Branches | Create, select, switch and merge branches; resolve conflicts. |
+| Branches | Create, rename, switch and merge branches; resolve conflicts. |
+| Environment | See which tools and dependencies the project needs (section 16). |
+| Code Testing | Run the project's own checks, tests and builds (section 17). |
 | Actions | GitHub-hosted workflow runs and related operations. |
 | Releases | Tags and GitHub release management. |
-| Settings | Git, GitHub connection and application preferences. |
+| Settings | Git, GitHub connection, optional modules and application preferences. |
+| Switch Workspace (layers icon, or the Workspace card when expanded) | Opens a window listing your repositories; pick one and the whole app moves to it. |
+| Bell (top right) | Notification history, including messages that have already disappeared. |
+
+A small dot on Changes means the repository has uncommitted changes. Files, Environment and Code Testing are optional modules: turn any of them off under **Settings > Preferences > Optional modules** and its icon disappears. Your saved tasks, open files and layouts are kept and return when you turn it back on.
+
+Other controls:
+
+| Control | What it is for |
+|---|---|
 | Top-right branch dropdown | Shows the current branch; verify it before changing files. |
 | Fetch / Pull / Push | Remote operations; see section 8. |
 | Workspace indicator | Shows selected repository and working-tree status. |
+| Terminal / Output / Problems (bottom bar) | Show or hide the bottom panels (section 15). |
 
 The branch screen also shows local and remote branch counts, merge status and ahead/behind counts. Ahead means local commits not present on the tracked remote branch; behind means remote commits not integrated locally. Counts are based on the last fetch, not necessarily the current GitHub state. A branch with no upstream has no meaningful tracked comparison even if the display shows zero. An empty repository list does not prove all repositories are synchronized.
 
@@ -161,6 +183,14 @@ The branch screen also shows local and remote branch counts, merge status and ah
 3. Click **Commit Locally**. This button requires staged changes and a nonempty message.
 4. Wait for the result. Check **History** for the new commit and return to Changes to see any remaining edits.
 5. If the file list or ahead count briefly looks stale, allow refresh or refresh manually before repeating the operation.
+
+### Commit and push in one step
+
+Next to **Commit Locally** there is a **Commit & Push** button (it is also in the small arrow menu). It first creates the local commit. Only if that succeeds does it push the current branch to its remote. If the commit fails (for example a Git hook rejects it) nothing is pushed. If the commit succeeds but the push fails (no network, no permission, a protected branch), your commit stays safe on your computer, a message explains what went wrong, and you can fix the problem and press **Push** or **Commit & Push** again. Nothing is ever published unless you press one of these buttons.
+
+### Commit a file from the editor
+
+In **Files**, the **Commit…** button saves the open file and takes you to **Changes** with that file selected. It does not stage anything for you; stage what belongs together there, write the message and commit as usual.
 
 A local commit does not publish to GitHub. Unstaged changes are not included. A clean workspace after committing means no pending file changes, not necessarily that your commit is online. If a commit fails due to identity or a Git hook, read the error and correct the cause; do not bypass checks blindly.
 
@@ -363,7 +393,63 @@ The markers are instructions for you, not intended document content. Remove them
 
 If you are not comfortable with the result, use **Abort merge…** on the Branches page and read the confirmation. Aborting attempts to return to the state before the merge; resolution edits made during the merge may be lost. Save any resolution text you want to keep separately first. Do not switch branches, discard arbitrary files or start another merge while the current merge is unresolved.
 
-## 13. Everyday workflow
+## 13. Edit files in the app
+
+Open **Files** in the navigation strip. The left side has two tabs. **Files** is the explorer; **Search** finds text across the repository.
+
+**Explorer.** Click a folder to open or close it and a file to open it in a tab. The letters on the right show Git status: M modified, A added, D deleted, U untracked, ! conflicted, and a dot on folders that contain changes. Hover a row for **Rename** (or press F2) and **Delete**. The icons at the top create a new file or folder and refresh the list. You can drag a file onto a folder to move it. Deleting asks for confirmation and moves the item into the app's own recovery folder instead of destroying it. Drag the thin bar beside the explorer to resize it; the **Toggle explorer** icon (or Ctrl+B) hides it.
+
+**Editor.** Files open in tabs with line numbers, syntax colouring, code folding, a minimap, bracket matching, automatic indentation and multiple cursors (Alt+click). Ctrl+F finds in the file and Ctrl+H finds and replaces. A dot on a tab means unsaved changes. **Save** is Ctrl+S, **Save all** is Ctrl+Shift+S, and the undo and redo icons work as expected. Closing a tab with unsaved changes asks whether to save. The status bar shows the line and column, the file's encoding and line endings, and how much language help exists for that file type. Only JavaScript, TypeScript, JSON, CSS and HTML get built-in checks; other languages are coloured only, and "no problems shown" never means a file is error-free.
+
+**Safety.** The editor never overwrites a file that changed on disk behind its back. If another program changes a file you have not edited, it reloads and tells you. If you have unsaved edits as well, a banner offers **Load the disk version** or **Keep my version**, and saving is refused until you choose. If the app or computer stops unexpectedly, edits you had not saved are kept; the next time you open Files a banner offers **Restore edits** or **Discard** for each file. Nothing is restored automatically.
+
+**More editor tools.** The clock icon shows the file's history; pick a commit to read that version and **Load this version into the editor** (nothing is saved until you press Save, and Ctrl+Z goes back). The file-compare icon shows your saved file against the last commit. **Split editor right** and **Split editor down** show two groups of tabs; press the same button again to merge them. **Maximize editor** (Ctrl+Shift+M) hides everything except the editor and **Restore editor** brings it back.
+
+**Markdown.** For .md files three buttons appear: editor only, editor with live preview, and preview only. The preview supports tables, task lists, code blocks, links, headings, and images stored in the repository (it shows images relative to the file). It works offline: pictures from web addresses are not fetched. Links to other files open them in a tab; web links open in your browser. Drag the bar between editor and preview to resize.
+
+**Images.** PNG, JPEG, GIF, WebP, BMP, SVG and similar files open in a viewer with zoom, fit-to-window and actual-size controls.
+
+**Search and replace across the repository.** In the Search tab type text, choose Match case, Whole word or Regex, and optionally limit it to file patterns such as *.ts. Click a result to jump to the line. **Replace…** lets you tick exactly which files to change and asks for confirmation. Files with unsaved edits in the editor must be saved or closed first. Review the result in Changes before committing.
+
+**Layouts.** The icon at the right of the Files toolbar opens **Layouts**: **Reset to default**, **Save current layout as…** and your saved layouts. The app remembers explorer width, splits, preview mode, open tabs per repository and where each panel sits, and never restores a panel off-screen if your monitors have changed.
+
+## 14. Release and repository management
+
+**Create a repository.** In **Repositories**, use the create control. The one window offers: local only (creates a folder with Git, an optional README, .gitignore and licence on the branch name you choose), GitHub only, both together (create locally, create on GitHub and connect them), or from a GitHub template. New GitHub repositories default to Private. The app checks afterwards that the result is what you asked for (for example the visibility) and tells you if not. Nothing is published unless you chose a GitHub option.
+
+**Change visibility.** In the repository's menu choose **Change visibility…**. You must confirm, the app reads the setting back from GitHub to prove it changed, and it explains in plain words if GitHub refuses (for example missing permission or an organisation policy).
+
+**Rename a branch.** In **Branches**, the rename action checks for name clashes and invalid names, warns if it is the default branch, and renames locally. Renaming on GitHub is a separate, typed-confirmation step so you never rename the online branch by accident.
+
+**Tags and releases.** In **Releases** the tag table shows, for every tag, whether it exists locally, on the remote or both, and whether they agree. You can fetch one tag, view its details, delete it locally, or delete it on the remote after typing its name to confirm. When creating a release choose the target from live remote branches, an existing tag, or a specific commit (the app verifies the commit and warns if it is not on the remote). "Latest" is unchecked and explained for drafts and pre-releases. Editing a release only enables **Save** after you change something.
+
+**Notifications.** Messages disappear by themselves after a while (errors that need you stay). The bell icon keeps a history. GitHub token problems are explained in plain words; in Settings you can choose a fine-grained token (recommended) or a classic token and the app opens the matching GitHub page with the permissions to tick.
+
+## 15. Terminal, Output and Problems
+
+The bottom bar has **Terminal**, **Output** and **Problems** buttons. Each can be shown **docked** at the bottom (drag its top edge to resize), as a **floating window** you can move and resize (use the window icon in the panel's title bar), or hidden. The same icon docks it again. Hiding or moving a panel never stops what is running in it. Where each panel sits is remembered.
+
+- **Terminal** starts a shell in the repository folder when you press Enter on a command or **Start session**. Choose PowerShell, Command Prompt or Git Bash before starting. It is a line-based terminal: you type a command and see its output. Programs that take over the screen (editors, pagers, interactive installers) are not supported yet. **Stop** ends the shell and anything it started. Up and down arrows recall earlier commands. Nothing runs when you open a repository or open this panel.
+- **Output** shows the results of tasks you ran from Code Testing or Environment: the command, its output, how long it took and its exit code, with **Cancel**.
+- **Problems** lists errors and warnings it can read from task output (TypeScript, svelte-check, Rust, ESLint and similar formats). Click one to open the file. There is no background language server, so an empty list only means the tasks you ran reported nothing.
+
+Output is cleaned of colour codes, and anything that looks like a token, password or Authorization header is replaced by [hidden]. Quitting the app ends any process it started.
+
+## 16. Check the project's environment
+
+Open **Environment**. It reads package.json, Cargo.toml, requirements.txt and pyproject.toml (up to three folders deep) and shows, for each project: the language, the package manager and how it was decided, the lockfile, whether packages are installed, and a table of direct dependencies with the version declared, the version locked and the version installed. Warnings explain problems such as a missing lockfile or packages that are declared but not installed. Opening this page runs nothing.
+
+**Check tools** runs short version checks (for example `node --version`) and reports what is found and how to fix what is missing. **Install dependencies…** (or **Fetch crates…**) never runs by itself: it shows the exact command, the folder and what it will change, and only runs if you confirm. Its output appears in the Output panel and can be cancelled.
+
+## 17. Run checks, tests and builds
+
+Open **Code Testing**. Pick a working directory (or all detected projects). **Detected scripts** lists the scripts in package.json, common Cargo commands and Python tests, grouped as validation, testing, build, lint and other. **Run** starts one; the result (Passed, or Failed with the exit code) appears beside it and the output in the Output panel. Nothing runs until you press Run.
+
+**My tasks.** **New task** saves a command you want to repeat: either a program with arguments or a shell command line, a working folder inside the repository, an optional time limit, and a "changes files, ask me first" box (such tasks always show a confirmation with the exact command). Tasks are stored with the application, not in your repository.
+
+**Sequences.** A sequence runs tasks in order, stopping at the first failure if you leave that ticked. **Pre-release validation…** builds an editable sequence from the validation, test and build scripts it found; edit the steps, then **Run sequence**. Each step shows pending, running, passed, failed or skipped, and a summary line at the end.
+
+## 18. Everyday workflow
 
 For normal work on a project:
 
@@ -378,7 +464,7 @@ For normal work on a project:
 
 For experimental work, create and switch to a separate branch before editing. Merge it back only when ready. You can perform local editing, staging, committing, history and branch operations offline. Online operations require a connection. Closing the application does not automatically push your commits.
 
-## 14. Troubleshooting
+## 19. Troubleshooting
 
 | Problem | What to do |
 |---|---|
@@ -402,9 +488,19 @@ For experimental work, create and switch to a separate branch before editing. Me
 
 When asking for help, provide the operation, repository/branch name if safe, exact error and screenshot with secrets hidden. Never share a token.
 
-## 15. Other features and project documentation
+## 20. Other features and project documentation
 
-Actions, artifact downloads, tags, releases, repository creation and final offline/restart workflows still require additional owner walkthroughs before detailed button-by-button instructions are finalized here. The planned integrated Files editor, Environment, Code Testing and plugin expansion is not part of this guide's current-build workflow. Do not assume planned features are already installed.
+**Not built yet (do not expect these):**
+- A full terminal emulator. The Terminal is line based; full-screen programs do not work.
+- Panels as separate operating-system windows or on a second monitor. Floating panels stay inside the app window.
+- Language servers and extensions. Only the built-in JavaScript, TypeScript, JSON, CSS and HTML checks exist; Svelte files are coloured as HTML.
+- Pagination or PDF export for Markdown, and downloading release assets into a document.
+- Remote (GitHub-only) file browsing without a local copy.
+- Automatic update checks. The app never contacts the internet on its own.
+
+**Verified only against a test double.** Creating GitHub repositories, changing visibility and renaming a branch on GitHub were exercised against a simulated GitHub, not the real service. Try them first on a disposable repository you do not mind deleting.
+
+**Needs your own testing on your computer.** Token handling with your real GitHub token, the packaged window launching maximized on your monitor setup, and the Windows console-window fix. The acceptance matrix lists the exact status of each.
 
 Developer and project references (not required to operate the application):
 - [Original project overview, preserved verbatim](docs/ORIGINAL-README.md) — historical status and development direction.
@@ -413,6 +509,10 @@ Developer and project references (not required to operate the application):
 - [Design](docs/DESIGN.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Acceptance matrix](docs/ACCEPTANCE-MATRIX.md)
+- [Interface architecture amendment and placement log](docs/INTERFACE-ARCHITECTURE-AMENDMENT.md)
+- [IDE component decisions and licences](docs/IDE-DONOR-ASSESSMENT.md)
+- [Requirements register and development log](docs/REQUIREMENTS-REGISTER.md)
+- [Testing resources and cleanup procedure](docs/TEST-RESOURCES.md)
 - [Owner acceptance findings](docs/OWNER-ACCEPTANCE-FINDINGS.md)
 
 Maintainers: update this root guide whenever a user-facing workflow changes. Use actual shipped control labels, explain prerequisites and consequences, and distinguish verified operations from planned functionality. Keep the guide usable by someone who has never used Git.
