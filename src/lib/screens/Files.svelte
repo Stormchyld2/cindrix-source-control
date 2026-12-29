@@ -18,7 +18,9 @@
 
   let g0: EditorGroup, g1: EditorGroup; let pos = $state<{ line: number; col: number; sel: number } | null>(null);
   let history = $state<string | null>(null); let diff = $state<FileDiff | null>(null); let diffMsg = $state(''); let layoutMenu = $state(false); let nameDlg = $state(false); let lname = $state('');
-  let mdText = $state(''); let ratio = $state(0);
+  let mdText = $state(''); let ratio = $state(0); let syncFrom: 'editor' | 'preview' | null = null; let syncTimer: ReturnType<typeof setTimeout>;
+  const fromEditor = (r: number) => { if (syncFrom === 'preview') return; syncFrom = 'editor'; ratio = r; clearTimeout(syncTimer); syncTimer = setTimeout(() => (syncFrom = null), 150); };
+  const fromPreview = (r: number) => { if (syncFrom === 'editor') return; syncFrom = 'preview'; ratio = r; focusedGroup()?.setRatio(r); clearTimeout(syncTimer); syncTimer = setTimeout(() => (syncFrom = null), 150); };
   const L = $derived(layout.data); const doc = $derived(files.active); const hasRepo = $derived(!!app.activeId);
   const md = $derived(!!doc && doc.kind === 'text' && isMarkdown(doc.path));
   const mode = $derived(md ? L.preview.mode : 'editor');
@@ -88,13 +90,13 @@
     {/if}
     <div class="center">
       <div class="eds" class:v={L.split === 'vertical'} style:display={mode === 'preview' ? 'none' : 'flex'}>
-        <EditorGroup bind:this={g0} group={0} onstatus={(s) => (pos = s)} />
-        {#if L.split !== 'none'}<EditorGroup bind:this={g1} group={1} onstatus={(s) => (pos = s)} />{/if}
+        <EditorGroup bind:this={g0} group={0} onstatus={(s) => (pos = s)} onscroll={fromEditor} />
+        {#if L.split !== 'none'}<EditorGroup bind:this={g1} group={1} onstatus={(s) => (pos = s)} onscroll={fromEditor} />{/if}
       </div>
       {#if md && mode !== 'editor'}
         {#if mode === 'split'}<div class="gut" role="separator" aria-orientation="vertical" aria-label="Resize preview" tabindex="0" onpointerdown={(e) => startDrag(e, 'preview')}></div>{/if}
         <div class="pv" style:width={mode === 'split' ? `${L.preview.width}px` : undefined} style:flex={mode === 'preview' ? 1 : undefined}>
-          <MarkdownPreview text={mdText} path={doc!.path} scrollRatio={ratio} onscroll={(r) => (ratio = r)} onlink={(p) => files.open(p)} />
+          <MarkdownPreview text={mdText} path={doc!.path} scrollRatio={ratio} onscroll={fromPreview} onlink={(p) => files.open(p)} />
         </div>
       {/if}
     </div>

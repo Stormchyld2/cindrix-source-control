@@ -9,7 +9,7 @@
   import ImageViewer from './ImageViewer.svelte';
   import { intelligenceOf } from './monaco';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
-  let { group, onstatus }: { group: 0 | 1; onstatus?: (s: { line: number; col: number; sel: number } | null) => void } = $props();
+  let { group, onstatus, onscroll }: { group: 0 | 1; onstatus?: (s: { line: number; col: number; sel: number } | null) => void; onscroll?: (ratio: number) => void } = $props();
   let host: HTMLDivElement; let editor: Monaco.editor.IStandaloneCodeEditor | null = null; let monaco: typeof Monaco | null = null;
   const g = $derived(files.view?.groups[group] ?? { tabs: [], active: null });
   const doc = $derived<Doc | null>(g.active ? files.docs[g.active] ?? null : null);
@@ -24,6 +24,7 @@
       autoIndent: 'full', formatOnPaste: false, multiCursorModifier: 'alt', scrollBeyondLastLine: false, renderWhitespace: 'selection', fontFamily: "'Cascadia Code', Consolas, 'Courier New', monospace", fontSize: 14, lineNumbers: 'on',
       wordWrap: 'off', smoothScrolling: false, mouseWheelZoom: true, model: null, 'semanticHighlighting.enabled': true, tabSize: 2, quickSuggestions: true,
     });
+    editor.onDidScrollChange(() => { if (!editor) return; const max = editor.getScrollHeight() - editor.getLayoutInfo().height; onscroll?.(max > 0 ? editor.getScrollTop() / max : 0); });
     editor.onDidFocusEditorText(() => { const v = files.ensureView(); if (v) v.activeGroup = group; });
     editor.onDidChangeCursorPosition((e) => { const s = editor!.getSelection(); onstatus?.({ line: e.position.lineNumber, col: e.position.column, sel: s ? editor!.getModel()?.getValueInRange(s).length ?? 0 : 0 }); });
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { const d = doc; if (d) void files.save(d.key); });
@@ -43,6 +44,7 @@
   }
   $effect(() => { doc?.key; doc?.kind; untrack(() => show()); });
   $effect(() => { const t = app.prefs?.theme; if (monaco) monaco.editor.setTheme(t === 'light' ? 'cindrix-light' : 'cindrix-dark'); });
+  export function setRatio(r: number) { if (!editor) return; const max = editor.getScrollHeight() - editor.getLayoutInfo().height; if (max > 0 && Math.abs(editor.getScrollTop() / max - r) > 0.02) editor.setScrollTop(r * max); }
   export function focusEditor() { editor?.focus(); }
   export function trigger(action: string) { editor?.focus(); void editor?.getAction(action)?.run(); }
   export function reveal(line: number, col: number, len = 0) { if (!editor) return; editor.revealLineInCenter(line); editor.setSelection({ startLineNumber: line, startColumn: col, endLineNumber: line, endColumn: col + len }); editor.focus(); }

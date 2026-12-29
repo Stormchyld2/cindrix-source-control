@@ -49,6 +49,17 @@ await step('Markdown split preview renders GFM and updates live', async () => {
   await page.getByRole('button', { name: 'Preview only' }).click(); assert.equal(await page.locator('.monaco-editor').first().isVisible(), false);
   await page.getByRole('button', { name: 'Editor only' }).click();
 });
+await step('Markdown editor and preview scroll together in both directions', async () => {
+  fs.writeFileSync(path.join(dir, 'long.md'), Array.from({ length: 160 }, (_, i) => `## Heading ${i}\n\nParagraph ${i} with some words.\n`).join('\n'));
+  await page.getByRole('button', { name: 'Refresh explorer' }).click(); await page.locator('[role="treeitem"]:has-text("long.md")').click(); await page.waitForSelector('.tab:has-text("long.md")');
+  await page.getByRole('button', { name: 'Editor and preview' }).click(); await page.waitForSelector('[aria-label="Markdown preview"] h2'); await page.waitForTimeout(600);
+  const pv = page.locator('[aria-label="Markdown preview"]'); const top = () => pv.evaluate((e) => e.scrollTop);
+  assert.equal(await top(), 0); await page.locator('.monaco-editor').first().click(); await page.keyboard.press('Control+End'); await page.waitForFunction(() => document.querySelector('[aria-label="Markdown preview"]').scrollTop > 100, null, { timeout: 4000 });
+  await page.waitForTimeout(800); const before = await page.evaluate(() => document.querySelector('.monaco-editor .view-lines').textContent.slice(0, 30)); assert.match(before, /15\d/, 'editor is at the end of the file');
+  await pv.evaluate((e) => { e.scrollTop = 0; });
+  // Monaco renders spaces as non-breaking spaces, so match any character between the words.
+  await page.waitForFunction(() => /Heading.0/.test(document.querySelector('.monaco-editor .view-lines')?.textContent ?? ''), null, { timeout: 5000 });
+});
 await step('create, rename and delete a file through the explorer (delete is recoverable)', async () => {
   await page.getByRole('button', { name: 'New file' }).click(); await page.fill('#pn', 'notes.txt'); await page.getByRole('button', { name: 'Create' }).click();
   await page.waitForSelector('.tab:has-text("notes.txt")'); assert.ok(fs.existsSync(path.join(dir, 'notes.txt')));
