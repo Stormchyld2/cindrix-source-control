@@ -188,6 +188,7 @@ jobs:
           runner: windows-latest
           portable: cindrix-portable.flag next to the exe keeps all data in .\CindrixData
           "@ | Set-Content "$d/PROVENANCE.txt"
+          Write-Host "PROVENANCE sha256(CindrixSourceControl.exe)=$h commit=${{ github.sha }}"
       - uses: actions/upload-artifact@v4
         with:
           name: CindrixSourceControl-portable-${{ github.sha }}
