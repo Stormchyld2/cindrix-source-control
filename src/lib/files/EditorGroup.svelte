@@ -73,7 +73,7 @@
   {#if doc?.note && doc.kind === 'text'}<div class="note" title={doc.note}><FileWarning size={14} /> {doc.note}</div>{/if}
   <div class="body">
     <div class="ed" bind:this={host} class:hide={!doc || doc.kind !== 'text'}></div>
-    {#if !doc}<div class="empty"><b>No file open</b><span>Choose a file in the explorer, or press Ctrl+P-style quick open from the search tab.</span></div>
+    {#if !doc}<div class="empty"><b>No file open</b><span>Choose a file in the explorer, or use the Search tab to find text across the repository.</span></div>
     {:else if doc.kind === 'image'}<ImageViewer {doc} />
     {:else if doc.kind === 'binary'}<div class="empty"><b>{fileName(doc.path)}</b><span>This is a binary file ({(doc.size / 1024).toFixed(1)} KB). It cannot be edited as text.</span></div>
     {:else if doc.kind === 'large'}<div class="empty"><b>{fileName(doc.path)}</b><span>{doc.note}</span></div>

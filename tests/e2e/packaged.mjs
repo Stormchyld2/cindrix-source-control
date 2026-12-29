@@ -39,6 +39,8 @@ let p1 = launch();
 await step('first launch: data folder created and writable', async () => {
   const { b, pg } = await attach();
   assert.ok(fs.statSync(data).isDirectory(), 'CindrixData missing');
+  const dim = await pg.evaluate(() => ({ iw: window.innerWidth, ih: window.innerHeight, aw: screen.availWidth, ah: screen.availHeight, collapsed: !!document.querySelector('nav.side.collapsed') }));
+  console.log('   window', JSON.stringify(dim)); assert.ok(dim.iw >= dim.aw - 24 && dim.ih >= dim.ah - 80, `window should open maximized: ${JSON.stringify(dim)}`); assert.ok(dim.collapsed, 'navigation starts collapsed');
   const probe = path.join(data, 'probe.tmp'); fs.writeFileSync(probe, 'x'); fs.unlinkSync(probe);
   await pg.click('nav.side [aria-label="Settings"]'); await pg.waitForSelector('#db');
   await pg.fill('#db', value); await pg.press('#db', 'Tab'); await sleep(1500);
@@ -51,6 +53,7 @@ fs.writeFileSync(path.join(data, 'user-keep.txt'), 'precious');
 let p2 = launch();
 await step('restart: setting persisted in UI and existing data untouched', async () => {
   const { b, pg } = await attach();
+  const dim2 = await pg.evaluate(() => ({ iw: window.innerWidth, aw: screen.availWidth })); console.log('   window on second launch', JSON.stringify(dim2)); assert.ok(dim2.iw >= dim2.aw - 24, 'second launch is maximized too');
   await pg.click('nav.side [aria-label="Settings"]'); await pg.waitForSelector('#db');
   assert.equal(await pg.inputValue('#db'), value);
   assert.equal(fs.readFileSync(path.join(data, 'user-keep.txt'), 'utf8'), 'precious');

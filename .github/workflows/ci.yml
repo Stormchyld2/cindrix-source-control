@@ -104,6 +104,20 @@ jobs:
           E2E_ROOT: ${{ runner.temp }}/e2e-dev
           SC_DEVSERVER: ${{ github.workspace }}/target/debug/sc-devserver.exe
         run: node tests/e2e/devpages.mjs
+      - name: Layout at supported resolutions and display scales (screenshots kept as evidence)
+        shell: bash
+        env:
+          E2E_ROOT: ${{ runner.temp }}/e2e-res
+          E2E_SHOTS: ${{ github.workspace }}/artifacts/resolutions
+          SC_DEVSERVER: ${{ github.workspace }}/target/debug/sc-devserver.exe
+        run: node tests/e2e/resolutions.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resolution-screenshots-${{ github.sha }}
+          path: artifacts/resolutions
+          if-no-files-found: warn
+          retention-days: 7
       - name: Live GitHub API verification (real REST, this repository, temporary draft release only)
         shell: bash
         env:
