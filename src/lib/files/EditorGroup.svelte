@@ -24,7 +24,7 @@
       autoIndent: 'full', formatOnPaste: false, multiCursorModifier: 'alt', scrollBeyondLastLine: false, renderWhitespace: 'selection', fontFamily: "'Cascadia Code', Consolas, 'Courier New', monospace", fontSize: 14, lineNumbers: 'on',
       wordWrap: 'off', smoothScrolling: false, mouseWheelZoom: true, model: null, 'semanticHighlighting.enabled': true, tabSize: 2, quickSuggestions: true,
     });
-    editor.onDidFocusEditorText(() => { if (files.view) files.view.activeGroup = group; });
+    editor.onDidFocusEditorText(() => { const v = files.ensureView(); if (v) v.activeGroup = group; });
     editor.onDidChangeCursorPosition((e) => { const s = editor!.getSelection(); onstatus?.({ line: e.position.lineNumber, col: e.position.column, sel: s ? editor!.getModel()?.getValueInRange(s).length ?? 0 : 0 }); });
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { const d = doc; if (d) void files.save(d.key); });
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyS, () => void files.saveAll());

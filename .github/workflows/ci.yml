@@ -80,6 +80,12 @@ jobs:
           E2E_ROOT: ${{ runner.temp }}/e2e-mgmt
           SC_DEVSERVER: ${{ github.workspace }}/target/debug/sc-devserver.exe
         run: node tests/e2e/repomgmt.mjs
+      - name: Files page e2e (real Monaco, real files, external-change detection)
+        shell: bash
+        env:
+          E2E_ROOT: ${{ runner.temp }}/e2e-files
+          SC_DEVSERVER: ${{ github.workspace }}/target/debug/sc-devserver.exe
+        run: node tests/e2e/files.mjs
       - name: Live GitHub API verification (real REST, this repository, temporary draft release only)
         shell: bash
         env:

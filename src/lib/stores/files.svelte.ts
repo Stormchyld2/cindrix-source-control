@@ -22,6 +22,7 @@ export const modelOf = (key: string) => models.get(key) ?? null;
 export const viewStateOf = (key: string) => viewStates.get(key) ?? null;
 export const rememberView = (key: string, vs: Monaco.editor.ICodeEditorViewState | null) => { viewStates.set(key, vs); };
 
+const EMPTY_VIEW: RepoView = { groups: [{ tabs: [], active: null }, { tabs: [], active: null }], activeGroup: 0, restored: true };
 class FilesState {
   docs = $state<Record<string, Doc>>({});
   views = $state<Record<string, RepoView>>({});
@@ -32,7 +33,9 @@ class FilesState {
   private poll: ReturnType<typeof setInterval> | null = null;
 
   get repo() { return app.activeId; }
-  get view(): RepoView | null {
+  /** Read-only accessor (safe inside templates and $derived). Use ensureView() before mutating. */
+  get view(): RepoView | null { const r = this.repo; if (!r) return null; return this.views[r] ?? EMPTY_VIEW; }
+  ensureView(): RepoView | null {
     const r = this.repo; if (!r) return null;
     if (!this.views[r]) this.views[r] = { groups: [{ tabs: [], active: null }, { tabs: [], active: null }], activeGroup: 0, restored: false };
     return this.views[r];
@@ -46,7 +49,7 @@ class FilesState {
 
   /** Restore this repository's tabs (once per session) and offer recovery of unsaved buffers from a previous run. */
   async restore() {
-    const repo = this.repo, v = this.view; if (!repo || !v || v.restored) return;
+    const repo = this.repo, v = this.ensureView(); if (!repo || !v || v.restored) return;
     v.restored = true;
     const saved = layout.data.workspaces[repo];
     if (saved) {
@@ -67,7 +70,7 @@ class FilesState {
   }, 400);
 
   async openIn(path: string, group: 0 | 1, activate = true): Promise<Doc | null> {
-    const repo = this.repo, v = this.view; if (!repo || !v) return null;
+    const repo = this.repo, v = this.ensureView(); if (!repo || !v) return null;
     const key = keyOf(repo, path);
     let doc = this.docs[key];
     if (!doc) doc = await this.load(repo, path, key);
@@ -108,7 +111,7 @@ class FilesState {
       if (d.dirty) void api.fs.recoverySave(d.repo, d.path, m.getValue(), d.mtime).catch(() => {}); else void api.fs.recoveryClear(d.repo, d.path).catch(() => {});
     }, 1500));
   }
-  activate(key: string, group: 0 | 1) { const v = this.view; if (!v) return; v.groups[group].active = key; v.activeGroup = group; this.persistTabs(); }
+  activate(key: string, group: 0 | 1) { const v = this.ensureView(); if (!v) return; v.groups[group].active = key; v.activeGroup = group; this.persistTabs(); }
   textOf(key: string) { return models.get(key)?.getValue() ?? ''; }
 
   async save(key: string, overwrite = false): Promise<boolean> {

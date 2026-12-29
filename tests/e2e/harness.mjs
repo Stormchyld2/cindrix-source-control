@@ -20,7 +20,7 @@ export async function startServices({ port = 7071, ui = 4173, env = {} } = {}) {
   const data = path.join(ROOT, 'data'); fs.rmSync(data, { recursive: true, force: true }); mkdirSync(data, { recursive: true });
   const svc = spawn(DEV, [data, String(port), 'dev'], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...env } });
   const dist = path.join(REPO, 'dist');
-  const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
+  const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.woff': 'font/woff' };
   const srv = http.createServer((q, r) => {
     let p = path.join(dist, decodeURIComponent(q.url.split('?')[0])); if (!p.startsWith(dist) || !existsSync(p) || fs.statSync(p).isDirectory()) p = path.join(dist, 'index.html');
     r.writeHead(200, { 'content-type': mime[path.extname(p)] ?? 'application/octet-stream' }); fs.createReadStream(p).pipe(r);

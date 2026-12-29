@@ -45,6 +45,8 @@
 
   // keep selection valid; default to the first file
   $effect(() => { const list = changes; untrack(() => { if (!list.some((c) => c.path === sel)) sel = list[0]?.path ?? null; if (picked.size) picked = new Set([...picked].filter((p) => list.some((c) => c.path === p))); }); });
+  // the Files page's Commit action asks for a specific file to be selected here (never staged automatically)
+  $effect(() => { const p = app.pendingSelect; if (p && changes.some((c) => c.path === p)) untrack(() => { sel = p; app.pendingSelect = null; }); });
   // choose the diff source that has content for the selected file
   $effect(() => { const c = cur; if (c) source = c.unstaged !== 'none' ? 'unstaged' : 'staged'; });
   // Root cause of the diff "flash": this effect re-runs on every app.rev change (each status refresh) and used to
