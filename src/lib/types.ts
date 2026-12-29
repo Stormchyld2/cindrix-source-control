@@ -15,7 +15,13 @@ export interface FileDiff { path: string; binary: boolean; additions: number; de
 export interface ChangedFile { path: string; status: string; additions: number | null; deletions: number | null }
 export interface CommitDetail { summary: CommitSummary; body: string; files: ChangedFile[] }
 export interface Branch { name: string; remote: boolean; current: boolean; upstream: string | null; ahead: number; behind: number; sha: string; subject: string; is_default: boolean }
-export interface Tag { name: string; sha: string; target: string; annotated: boolean; message: string; date_iso: string }
+export interface Tag { name: string; sha: string; target: string; annotated: boolean; message: string; date_iso: string; oid: string; commit: string }
+export interface RemoteTag { name: string; oid: string; commit: string }
+export type TagSync = 'local_only' | 'remote_only' | 'synchronized' | 'divergent';
+export interface TagState { name: string; state: TagSync; local: Tag | null; remote: RemoteTag | null }
+export interface RemoteBranch { name: string; oid: string }
+export interface ResolvedCommit { oid: string; short: string; subject: string; input: string; expanded: boolean; on_remote: boolean }
+export interface TagDetail { name: string; annotated: boolean; oid: string; commit: string; commit_subject: string; commit_date: string; message: string; tagger: string; tagged_date: string }
 export interface ConflictFile { path: string; binary: boolean; base: string | null; ours: string | null; theirs: string | null; working: string; eol: string }
 export interface MergeOutcome { fast_forward: boolean; already_up_to_date: boolean; message: string }
 export interface IgnorePreview { newly_ignored_untracked: string[]; tracked_but_matching: string[] }

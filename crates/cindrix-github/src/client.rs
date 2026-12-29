@@ -150,7 +150,24 @@ pub(crate) fn scrub(s: &str) -> String {
 }
 
 fn msg(r: &Response) -> String {
-    serde_json::from_slice::<Value>(&r.body).ok().and_then(|v| v.get("message").and_then(|m| m.as_str().map(String::from))).unwrap_or_else(|| String::from_utf8_lossy(&r.body).chars().take(200).collect())
+    let v = serde_json::from_slice::<Value>(&r.body).ok();
+    let Some(v) = v else { return String::from_utf8_lossy(&r.body).chars().take(200).collect() };
+    let mut out = v.get("message").and_then(|m| m.as_str()).unwrap_or("").to_string();
+    // GitHub explains validation failures in `errors[]` (resource/field/code/message): surface them instead of the bare "Validation Failed".
+    if let Some(errs) = v.get("errors").and_then(|e| e.as_array()) {
+        let parts: Vec<String> = errs.iter().filter_map(|e| {
+            if let Some(s) = e.as_str() { return Some(s.to_string()); }
+            let field = e.get("field").and_then(|x| x.as_str()); let code = e.get("code").and_then(|x| x.as_str());
+            let m = e.get("message").and_then(|x| x.as_str());
+            let what = match (field, code) { (Some(f), Some(c)) => Some(format!("{f}: {}", explain_code(c))), (None, Some(c)) => Some(explain_code(c)), _ => None };
+            match (what, m) { (Some(w), Some(m)) => Some(format!("{w} ({m})")), (Some(w), None) => Some(w), (None, Some(m)) => Some(m.to_string()), _ => None }
+        }).collect();
+        if !parts.is_empty() { out = format!("{out}: {}", parts.join("; ")); }
+    }
+    if out.is_empty() { String::from_utf8_lossy(&r.body).chars().take(200).collect() } else { out }
+}
+fn explain_code(c: &str) -> String {
+    match c { "invalid" => "the value is not valid".into(), "missing" => "is missing".into(), "missing_field" => "is required".into(), "already_exists" => "already exists".into(), "custom" => "was rejected".into(), o => o.replace('_', " ") }
 }
 
 fn check(r: &Response) -> Result<()> {

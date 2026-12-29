@@ -12,7 +12,7 @@ fn strategy(a: &Args, default: &str) -> PullStrategy {
 
 impl Service {
     pub(crate) fn repo_op(&self, op: &str, a: &Args, c: CancelToken) -> Res {
-        let network = matches!(op, "repo.fetch" | "repo.pull" | "repo.push" | "repo.sync" | "repo.push_tag" | "repo.remote_tags");
+        let network = matches!(op, "repo.fetch" | "repo.pull" | "repo.push" | "repo.sync" | "repo.push_tag" | "repo.remote_tags" | "repo.tag_states" | "repo.fetch_tag" | "repo.delete_remote_tag" | "repo.remote_branches");
         let r = self.open_repo(a, c, network)?;
         let (prefs, _) = { let (s, w) = self.settings()?; (s.preferences, w) };
         match op {
@@ -76,6 +76,12 @@ impl Service {
             "repo.set_remote_url" => { r.set_remote_url(&a.s("name")?, &a.s("url")?, a.b("confirmed"))?; Ok(json!({ "ok": true })) }
             "repo.tags" => j(r.tags()?),
             "repo.remote_tags" => j(r.remote_tags(&a.os("remote").unwrap_or_else(|| "origin".into()))?),
+            "repo.tag_states" => { let rt = r.remote_tag_refs(&a.os("remote").unwrap_or_else(|| "origin".into()))?; j(r.tag_states(&rt)?) }
+            "repo.remote_branches" => j(r.remote_branch_refs(&a.os("remote").unwrap_or_else(|| "origin".into()))?),
+            "repo.fetch_tag" => Ok(json!({ "output": r.fetch_tag(&a.os("remote").unwrap_or_else(|| "origin".into()), &a.s("name")?)? })),
+            "repo.delete_remote_tag" => Ok(json!({ "output": r.delete_remote_tag(&a.os("remote").unwrap_or_else(|| "origin".into()), &a.s("name")?, a.b("confirmed"))? })),
+            "repo.resolve_commit" => j(r.resolve_commit(&a.s("rev")?)?),
+            "repo.tag_detail" => j(r.tag_detail(&a.s("name")?)?),
             "repo.create_tag" => { r.create_tag(&a.s("name")?, a.os("target").as_deref(), &a.s("message")?)?; Ok(json!({ "ok": true })) }
             "repo.delete_tag" => { r.delete_tag(&a.s("name")?, a.b("confirmed"))?; Ok(json!({ "ok": true })) }
             "repo.push_tag" => Ok(json!({ "output": r.push_tag(&a.os("remote").unwrap_or_else(|| "origin".into()), &a.s("name")?)? })),

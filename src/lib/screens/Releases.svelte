@@ -7,15 +7,45 @@
   import Dialog from '../components/Dialog.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import Menu from '../components/Menu.svelte';
-  import type { Release, Tag } from '../types';
+  import type { Release, Tag, TagState, TagDetail, ResolvedCommit, RemoteBranch } from '../types';
 
   const repo = $derived(app.activeId!);
-  let top = $state<'overview' | 'releases' | 'tags'>('releases'); let rels = $state<Release[]>([]); let tags = $state<Tag[]>([]); let remoteTags = $state<string[] | null>(null);
+  let top = $state<'overview' | 'releases' | 'tags'>('releases'); let rels = $state<Release[]>([]); let tags = $state<Tag[]>([]); let tstates = $state<TagState[] | null>(null); let tagErr = $state(''); let tdetail = $state<TagDetail | null>(null); let delRemote = $state<TagState | null>(null); let delLocalFrom = $state<TagState | null>(null);
+  const remoteTags = $derived(tstates ? tstates.filter((t) => t.remote).map((t) => t.name) : null);
   let err = $state<{ kind: string; message: string } | null>(null); let loading = $state(true); let sel = $state<number | null>(null); let dtab = $state<'details' | 'assets'>('details');
   let order = $state<'new' | 'old'>('new'); let vis = $state<{ private: boolean; full_name: string } | null>(null);
   let dlg = $state<null | { edit: Release | null }>(null); let tagDlg = $state(false); let pushing = $state<Tag | null>(null); let delTag = $state<Tag | null>(null);
   // form
   let fTag = $state(''); let fTarget = $state(''); let fName = $state(''); let fBody = $state(''); let fDraft = $state(true); let fPre = $state(false); let fLatest = $state(true); let fFiles = $state<string[]>([]); let fOk = $state(false); let busy = $state(false);
+  // Release target (directive 3.7): chosen explicitly from remote branches, tags or a verified commit — never guessed or substituted.
+  let tKind = $state<'branch' | 'tag' | 'commit'>('branch'); let tBranch = $state(''); let tTag = $state(''); let tCommit = $state('');
+  let rbr = $state<RemoteBranch[] | null>(null); let rbrNote = $state(''); let resolved = $state<ResolvedCommit | null>(null); let resolveErr = $state(''); let resolving = $state(false);
+  let snap = $state('');
+  async function loadTargets() {
+    rbr = null; rbrNote = '';
+    try { rbr = await api.repo.remoteBranches(repo); }
+    catch (e) {
+      const local = await api.repo.branches(repo).catch(() => [] as import('../types').Branch[]);
+      rbr = local.filter((b) => b.remote && !b.name.endsWith('/HEAD')).map((b) => ({ name: b.name.split('/').slice(1).join('/'), oid: b.sha }));
+      rbrNote = `The remote could not be read (${(e as { message?: string }).message ?? 'offline'}), so this list comes from your last fetch and may be out of date.`;
+    }
+    if (tKind === 'branch' && !tBranch) tBranch = rbr.find((b) => b.name === app.status?.branch)?.name ?? rbr.find((b) => b.name === 'main')?.name ?? rbr[0]?.name ?? '';
+  }
+  async function resolveCommit() {
+    resolved = null; resolveErr = ''; const v = tCommit.trim(); if (!v) return;
+    resolving = true;
+    try { resolved = await api.repo.resolveCommit(repo, v); } catch (e) { resolveErr = (e as { message?: string }).message ?? 'That commit could not be found.'; }
+    resolving = false;
+  }
+  const target = $derived.by((): { value: string | undefined; problem: string } => {
+    if (dlg?.edit) return { value: undefined, problem: '' };
+    if (tKind === 'branch') return rbr === null ? { value: undefined, problem: 'Loading remote branches…' } : rbr.some((b) => b.name === tBranch) ? { value: tBranch, problem: '' } : { value: undefined, problem: 'Choose a branch that exists on the remote.' };
+    if (tKind === 'tag') return tags.some((t) => t.name === tTag) || (tstates ?? []).some((t) => t.name === tTag) ? { value: tTag, problem: '' } : { value: undefined, problem: 'Choose an existing tag.' };
+    if (!tCommit.trim()) return { value: undefined, problem: 'Enter a commit id.' };
+    if (resolveErr) return { value: undefined, problem: resolveErr };
+    if (!resolved || resolved.input !== tCommit.trim()) return { value: undefined, problem: 'Press Verify to check that this commit exists.' };
+    return { value: resolved.oid, problem: '' };
+  });
   let tName = $state(''); let tMsg = $state(''); let tTarget = $state('');
 
   async function load() {
@@ -29,17 +59,29 @@
   const sorted = $derived([...rels].sort((a, b) => (order === 'new' ? 1 : -1) * ((b.published_at ?? b.created_at ?? '').localeCompare(a.published_at ?? a.created_at ?? ''))));
   const latest = $derived([...rels].filter((r) => !r.draft && !r.prerelease).sort((a, b) => (b.published_at ?? '').localeCompare(a.published_at ?? ''))[0]);
   const cur = $derived(rels.find((r) => r.id === sel) ?? null);
-  const tagKnownRemote = (t: string) => (remoteTags ? remoteTags.includes(t) : null);
-  async function checkRemote() { remoteTags = await app.run('Checking remote tags', () => api.repo.remoteTags(repo), { refresh: false }) ?? remoteTags; }
+    async function checkRemote() {
+    tagErr = '';
+    const r = await app.run('Comparing local and remote tags', () => api.repo.tagStates(repo), { refresh: false });
+    if (r) tstates = r; else tagErr = 'The remote could not be read, so only local tags are shown. Check your connection and sign-in, then try again.';
+  }
+  const tagRows = $derived<TagState[]>(tstates ?? tags.map((t) => ({ name: t.name, state: 'local_only' as const, local: t, remote: null })));
+  const stateLabel = (t: TagState) => (!tstates ? 'Not checked' : ({ local_only: 'Local only', remote_only: 'Remote only', synchronized: 'Synchronized', divergent: 'Divergent' })[t.state]);
+  const stateTone = (t: TagState) => (!tstates ? 'faint' : ({ local_only: 'warn', remote_only: 'info', synchronized: 'ok', divergent: 'danger' })[t.state]);
+  async function showDetail(name: string) { const d = await app.run('Reading tag', () => api.repo.tagDetail(repo, name), { refresh: false }); if (d) tdetail = d; }
+  async function fetchOne(name: string) { await app.run(`Fetching tag ${name}`, (o) => api.repo.fetchTag(repo, name, o), { cancellable: true, success: `Tag ${name} fetched from the remote. No other tags or branches were changed.`, refresh: false }); await app.refreshStatus(); tags = await api.repo.tags(repo).catch(() => tags); await checkRemote(); }
+  async function rmRemoteTag() { const t = delRemote!; delRemote = null; const r = await app.run(`Deleting tag ${t.name} on the remote`, (o) => api.repo.deleteRemoteTag(repo, t.name, o), { cancellable: true, success: `Deleted ${t.name} on the remote. Your local copy (if any) was not touched.`, refresh: false }); if (r) await checkRemote(); }
 
   function openForm(r: Release | null) {
     dlg = { edit: r }; fOk = false; fFiles = [];
-    fTag = r?.tag_name ?? ''; fTarget = r?.target_commitish ?? app.status?.branch ?? 'main'; fName = r?.name ?? ''; fBody = r?.body ?? ''; fDraft = r ? r.draft : true; fPre = r?.prerelease ?? false; fLatest = r ? r.id === latest?.id : true;
+    fTag = r?.tag_name ?? ''; fName = r?.name ?? ''; fBody = r?.body ?? ''; fDraft = r ? r.draft : true; fPre = r?.prerelease ?? false; fLatest = r ? r.id === latest?.id : true;
+    tKind = 'branch'; tBranch = ''; tTag = ''; tCommit = ''; resolved = null; resolveErr = '';
+    snap = JSON.stringify([fTag, fName, fBody, fDraft, fPre, fLatest]);
+    if (!r) void loadTargets();
   }
   async function addFiles() { const f = await runtime().host.pick({ title: 'Choose a file to attach', directory: false }); if (f && !fFiles.includes(f)) fFiles = [...fFiles, f]; }
   async function save() {
     busy = true;
-    const d = { tag_name: fTag.trim(), target: fTarget || undefined, name: fName, body: fBody, draft: fDraft, prerelease: fPre, make_latest: fPre || fDraft ? false : fLatest };
+    const d = { tag_name: fTag.trim(), target: target.value, name: fName, body: fBody, draft: fDraft, prerelease: fPre, make_latest: fPre || fDraft ? false : fLatest };
     const r = await app.run(dlg?.edit ? 'Updating release' : 'Creating release', async () => {
       const rel = dlg!.edit ? await api.releases.update(repo, dlg!.edit.id, d) : await api.releases.create(repo, d);
       for (const f of fFiles) await api.releases.upload(repo, rel.id, f);
@@ -50,9 +92,13 @@
   async function dlAsset(id: number) { const d = await runtime().host.pick({ title: 'Choose where to save the download', directory: true }); if (!d) return; await app.run('Downloading', () => api.releases.downloadAsset(repo, id, d), { success: (r) => `Saved to ${r.path}. It was not opened or run.`, refresh: false }); }
   async function mkTag() { const r = await app.run('Creating tag', () => api.repo.createTag(repo, tName, tMsg, tTarget || undefined), { success: `Local annotated tag ${tName} created. It is not on GitHub until you publish it.` }); if (r) tagDlg = false; }
   async function pushTag() { const t = pushing!; pushing = null; const r = await app.run(`Publishing tag ${t.name}`, (o) => api.repo.pushTag(repo, t.name, o), { cancellable: true, success: `Tag ${t.name} published to the remote.` }); if (r) await checkRemote(); }
-  async function rmTag() { const t = delTag!; delTag = null; await app.run('Deleting tag', () => api.repo.deleteTag(repo, t.name), { success: `Deleted local tag ${t.name}. The remote was not touched.` }); }
+  async function rmTag() { const t = delTag!; delTag = null; await app.run('Deleting tag', () => api.repo.deleteTag(repo, t.name), { success: `Deleted local tag ${t.name}. The remote was not touched.` }); if (tstates) await checkRemote(); }
   const tagMissing = $derived(fTag && !dlg?.edit && tags.some((t) => t.name === fTag) && remoteTags && !remoteTags.includes(fTag));
   const notes = (s: string | null) => s ?? '';
+  const canLatest = $derived(!fPre && !fDraft);
+  const dirty = $derived(!!dlg && (dlg.edit ? JSON.stringify([fTag, fName, fBody, fDraft, fPre, fLatest]) !== snap || fFiles.length > 0 : true));
+  let discardAsk = $state(false);
+  function closeForm() { if (dlg?.edit && dirty) discardAsk = true; else dlg = null; }
 </script>
 
 <div class="wrap">
@@ -60,7 +106,7 @@
     <div class="tabs grow" style="border:none">
       <button class="tab" class:active={top === 'overview'} onclick={() => (top = 'overview')}><LayoutGrid size={16} /> Overview</button>
       <button class="tab" class:active={top === 'releases'} onclick={() => (top = 'releases')}><TagIcon size={16} /> Releases</button>
-      <button class="tab" class:active={top === 'tags'} onclick={() => { top = 'tags'; if (!remoteTags) void checkRemote(); }}><TagIcon size={16} /> Tags</button>
+      <button class="tab" class:active={top === 'tags'} onclick={() => { top = 'tags'; if (!tstates && app.status?.remotes.length) void checkRemote(); }}><TagIcon size={16} /> Tags</button>
     </div>
     <button class="btn" onclick={load}><RefreshCw size={15} class={loading ? 'spin' : ''} /> Refresh</button>
     <button class="btn primary" disabled={!!err} onclick={() => openForm(null)}><Plus size={16} /> Create Release</button>
@@ -78,10 +124,19 @@
     <div class="panel pad col"><b>Local tags not yet on a release</b>{#each tags.filter((t) => !rels.some((r) => r.tag_name === t.name)) as t}<div class="row"><span class="kbd">{t.name}</span><span class="muted">{t.message}</span></div>{:else}<span class="muted">All local tags have a matching release.</span>{/each}</div>
   {:else if top === 'tags'}
     <div class="row"><button class="btn primary" onclick={() => { tName = ''; tMsg = ''; tTarget = ''; tagDlg = true; }}><Plus size={16} /> Create annotated tag</button><button class="btn" onclick={checkRemote} disabled={!app.status?.remotes.length}><RefreshCw size={15} /> Check what is on the remote</button><span class="muted">Tags are local until you publish them.</span></div>
-    <div class="panel tbl"><div class="th row"><span style="width:180px">Tag</span><span style="width:100px">Type</span><span class="grow">Message</span><span style="width:150px">Created</span><span style="width:170px">Remote</span><span style="width:210px"></span></div>
-      {#each tags as t}{@const rk = tagKnownRemote(t.name)}<div class="tr row"><b style="width:180px" class="ellipsis">{t.name}</b><span style="width:100px" class="badge">{t.annotated ? 'annotated' : 'lightweight'}</span><span class="grow muted ellipsis">{t.message}</span><span style="width:150px" class="muted">{fmtDate(t.date_iso)}</span>
-        <span style="width:170px">{#if rk === null}<span class="faint">Not checked</span>{:else if rk}<span class="ok row"><CircleCheck size={14} /> On remote</span>{:else}<span class="warn">Local only</span>{/if}</span>
-        <span style="width:210px" class="row"><button class="btn small" disabled={rk === true || !app.status?.remotes.length} onclick={() => (pushing = t)}><Upload size={14} /> Publish…</button><button class="btn small danger" onclick={() => (delTag = t)}>Delete</button></span></div>{:else}<div class="empty">No tags yet. Create an annotated tag to mark a version.</div>{/each}</div>
+    {#if tagErr}<div class="banner warn" role="alert"><TriangleAlert size={18} /><div class="grow">{tagErr}</div><button class="btn small" onclick={checkRemote}>Retry</button></div>{/if}
+    <div class="panel tbl"><div class="th row"><span style="width:170px">Tag</span><span style="width:90px">Type</span><span class="grow">Commit and annotation</span><span style="width:130px">Created</span><span style="width:130px">Remote state</span><span style="width:330px"></span></div>
+      {#each tagRows as t (t.name)}<div class="tr row"><b style="width:170px" class="ellipsis" title={t.name}>{t.name}</b><span style="width:90px" class="badge">{t.local ? (t.local.annotated ? 'annotated' : 'lightweight') : 'remote'}</span>
+        <span class="grow ellipsis muted">{#if t.local}<span class="mono">{t.local.target}</span> · {t.local.message || 'no annotation'}{:else if t.remote}<span class="mono">{t.remote.commit.slice(0, 7)}</span> · fetch it to read its annotation{/if}</span>
+        <span style="width:130px" class="muted">{t.local ? fmtDate(t.local.date_iso) : '—'}</span>
+        <span style="width:130px" class={stateTone(t)} title={t.state === 'divergent' ? 'The local and remote tags have the same name but point at different objects. Nothing is overwritten automatically.' : undefined}>{stateLabel(t)}</span>
+        <span style="width:330px" class="row" >
+          <button class="btn small" onclick={() => showDetail(t.name)} disabled={!t.local} title={t.local ? 'Show the commit and annotation' : 'Fetch this tag to see its details'}>Details</button>
+          {#if t.state === 'remote_only'}<button class="btn small" onclick={() => fetchOne(t.name)}><Download size={14} /> Fetch</button>{/if}
+          {#if t.local && (!tstates || t.state === 'local_only')}<button class="btn small" disabled={!app.status?.remotes.length} onclick={() => (pushing = t.local)}><Upload size={14} /> Publish…</button>{/if}
+          {#if t.local}<button class="btn small danger" onclick={() => (delTag = t.local)} title="Removes only the copy on this computer">Delete local</button>{/if}
+          {#if t.remote}<button class="btn small danger" onclick={() => (delRemote = t)} title="Removes the tag on GitHub; your local copy stays">Delete remote…</button>{/if}
+        </span></div>{:else}<div class="empty">No tags yet. Create an annotated tag to mark a version.</div>{/each}</div>
   {:else if !err}
     <div class="cols">
       <section class="panel left"><div class="ph row"><b class="grow">Releases ({rels.length})</b><select class="field" style="width:auto" bind:value={order} aria-label="Order"><option value="new">Newest First</option><option value="old">Oldest First</option></select></div>
@@ -105,21 +160,34 @@
 </div>
 
 {#if dlg}
-  <Dialog title={dlg.edit ? `Edit release ${dlg.edit.tag_name}` : 'Create release'} onclose={() => (dlg = null)} width={680}>
-    <div class="row"><div class="grow"><label class="label" for="rt">Tag</label><input id="rt" class="field" list="tl" bind:value={fTag} disabled={!!dlg.edit} placeholder="v1.0.0" /><datalist id="tl">{#each tags as t}<option value={t.name}></option>{/each}</datalist></div><div class="grow"><label class="label" for="rg">Target (used only if the tag is not on GitHub yet)</label><input id="rg" class="field" bind:value={fTarget} /></div></div>
+  <Dialog title={dlg.edit ? `Edit release ${dlg.edit.tag_name}` : 'Create release'} onclose={closeForm} width={680}>
+    <div class="row"><div class="grow"><label class="label" for="rt">Tag</label><input id="rt" class="field" list="tl" bind:value={fTag} disabled={!!dlg.edit} placeholder="v1.0.0" /><datalist id="tl">{#each tags as t}<option value={t.name}></option>{/each}</datalist></div><div class="grow"><label class="label" for="rg">Target (used only if the tag is not on GitHub yet)</label>
+      {#if dlg.edit}<div class="muted" style="padding-top:8px">{dlg.edit.target_commitish} <span class="faint">(a release's target cannot be changed)</span></div>
+      {:else}
+        <div class="row"><select class="field" style="width:120px" bind:value={tKind} aria-label="Target type"><option value="branch">Branch</option><option value="tag">Tag</option><option value="commit">Commit</option></select>
+        {#if tKind === 'branch'}<select id="rg" class="field grow" bind:value={tBranch} aria-label="Target branch">{#each rbr ?? [] as b}<option value={b.name}>{b.name}</option>{/each}</select>
+        {:else if tKind === 'tag'}<select id="rg" class="field grow" bind:value={tTag} aria-label="Target tag"><option value="">Choose a tag…</option>{#each tstates ?? tags.map((t) => ({ name: t.name })) as t}<option value={t.name}>{t.name}</option>{/each}</select>
+        {:else}<input id="rg" class="field grow mono" bind:value={tCommit} placeholder="commit id (7 to 40 characters)" oninput={() => { resolved = null; resolveErr = ''; }} onkeydown={(e) => { if (e.key === 'Enter') void resolveCommit(); }} /><button class="btn small" disabled={!tCommit.trim() || resolving} onclick={resolveCommit}>Verify</button>{/if}</div>
+        {#if rbrNote && tKind === 'branch'}<div class="faint" style="font-size:12.5px">{rbrNote}</div>{/if}
+        {#if tKind === 'commit' && resolved && resolved.input === tCommit.trim()}<div class="ok" style="font-size:13px">Verified: <span class="mono">{resolved.oid}</span> · {resolved.subject}{#if resolved.expanded} — the short id was expanded to the full id shown, and that full id is what will be sent.{/if}</div>{#if !resolved.on_remote}<div class="warn" style="font-size:13px">This commit is not on any remote branch you have fetched. GitHub may reject it until you push the commit.</div>{/if}{/if}
+        {#if target.problem && !(tKind === 'commit' && !tCommit.trim())}<div class="warn" style="font-size:13px">{target.problem}</div>{/if}
+      {/if}</div></div>
     {#if tagMissing}<div class="banner warn">Tag <b>{fTag}</b> exists locally but not on the remote. Publishing the release will create the tag on GitHub at the target above instead of your local tag. To use your local tag, publish it first from the Tags tab.</div>{/if}
     <div><label class="label" for="rn">Title</label><input id="rn" class="field" bind:value={fName} /></div>
     <div><label class="label" for="rb">Release notes</label><textarea id="rb" class="field" rows="7" bind:value={fBody}></textarea></div>
-    <div class="row" style="flex-wrap:wrap"><label class="row"><input type="checkbox" bind:checked={fDraft} /> Save as draft (not public)</label><label class="row"><input type="checkbox" bind:checked={fPre} /> Prerelease</label><label class="row"><input type="checkbox" bind:checked={fLatest} disabled={fPre || fDraft} /> Set as latest release</label></div>
+    <div class="row" style="flex-wrap:wrap"><label class="row"><input type="checkbox" bind:checked={fDraft} /> Save as draft (not public)</label><label class="row"><input type="checkbox" bind:checked={fPre} /> Prerelease</label><label class="row" title={canLatest ? undefined : 'Drafts and prereleases cannot be the latest release'}><input type="checkbox" checked={canLatest && fLatest} disabled={!canLatest} onchange={(e) => (fLatest = e.currentTarget.checked)} /> Set as latest release{#if !canLatest}<span class="faint"> (not available for drafts and prereleases)</span>{/if}</label></div>
     <div><div class="row"><b>Attachments</b><button class="btn small" onclick={addFiles}><Plus size={14} /> Add file…</button></div>{#each fFiles as f}<div class="row mono muted" style="font-size:13px">{f} <button class="btn small ghost" onclick={() => (fFiles = fFiles.filter((x) => x !== f))}>Remove</button></div>{/each}{#if !fFiles.length}<div class="faint">Only files you choose here are uploaded.</div>{/if}</div>
     <div class="banner {fDraft ? 'info' : 'warn'}">{#if fDraft}A draft is only visible to people with write access.{:else}<span class="selectable"><b>This publishes the release{vis ? ` on a ${vis.private ? 'private' : 'public'} repository (${vis.full_name})` : ''}.</b> {vis && !vis.private ? 'Everyone on the internet will be able to see it and download attachments.' : 'People with access to the repository will see it.'}</span>{/if}
       <label class="row" style="margin-top:6px"><input type="checkbox" bind:checked={fOk} /> {fDraft ? 'Save this draft to GitHub' : 'I confirm I want to publish this release'}</label></div>
-    {#snippet footer()}<button class="btn" onclick={() => (dlg = null)}>Cancel</button><button class="btn primary" disabled={!fOk || !fTag.trim() || busy} onclick={save}>{dlg?.edit ? 'Save changes' : fDraft ? 'Save draft' : 'Publish release'}</button>{/snippet}
+    {#snippet footer()}{#if dlg?.edit}<span class="grow {dirty ? 'warn' : 'faint'}" aria-live="polite">{dirty ? 'Unsaved changes' : 'No changes yet'}</span>{/if}<button class="btn" onclick={closeForm}>Cancel</button><button class="btn primary" disabled={!fOk || !fTag.trim() || busy || !dirty || (!dlg?.edit && !target.value)} onclick={save}>{dlg?.edit ? 'Save changes' : fDraft ? 'Save draft' : 'Publish release'}</button>{/snippet}
   </Dialog>
 {/if}
 {#if tagDlg}<Dialog title="Create annotated tag" onclose={() => (tagDlg = false)} width={480}><div><label class="label" for="tn">Tag name</label><input id="tn" class="field" bind:value={tName} placeholder="v1.0.0" /></div><div><label class="label" for="tm">Annotation</label><input id="tm" class="field" bind:value={tMsg} /></div><div><label class="label" for="tt">Commit (optional, defaults to HEAD)</label><input id="tt" class="field mono" bind:value={tTarget} placeholder="HEAD" /></div><div class="muted">The tag is created locally. Nothing is published.</div>
   {#snippet footer()}<button class="btn" onclick={() => (tagDlg = false)}>Cancel</button><button class="btn primary" disabled={!tName.trim() || !tMsg.trim()} onclick={mkTag}>Create tag</button>{/snippet}</Dialog>{/if}
 {#if pushing}<ConfirmDialog title="Publish tag {pushing.name}?" confirmLabel="Publish tag" danger={false} onconfirm={pushTag} oncancel={() => (pushing = null)}>This sends tag <b>{pushing.name}</b> to <b>origin</b>. It becomes visible to anyone who can see the repository{vis ? ` (${vis.private ? 'private' : 'public'})` : ''}. It does not create a release.</ConfirmDialog>{/if}
+{#if discardAsk}<ConfirmDialog title="Discard your changes?" confirmLabel="Discard changes" onconfirm={() => { discardAsk = false; dlg = null; }} oncancel={() => (discardAsk = false)}>You edited this release but did not save. Closing will discard those edits. Nothing was sent to GitHub.</ConfirmDialog>{/if}
+{#if tdetail}<Dialog title="Tag {tdetail.name}" onclose={() => (tdetail = null)} width={560}><div class="kv" style="grid-template-columns:120px 1fr"><span class="muted">Type</span><span>{tdetail.annotated ? 'Annotated' : 'Lightweight'}</span><span class="muted">Points at</span><span class="selectable"><span class="mono">{tdetail.commit.slice(0, 12)}</span> {tdetail.commit_subject}</span><span class="muted">Commit date</span><span>{fmtDateTime(tdetail.commit_date)}</span>{#if tdetail.annotated}<span class="muted">Tagged by</span><span>{tdetail.tagger}</span><span class="muted">Tagged on</span><span>{fmtDateTime(tdetail.tagged_date)}</span><span class="muted">Annotation</span><pre class="notes selectable" style="max-height:180px">{tdetail.message}</pre>{/if}</div>{#snippet footer()}<button class="btn primary" onclick={() => (tdetail = null)}>Close</button>{/snippet}</Dialog>{/if}
+{#if delRemote}<ConfirmDialog title="Delete tag {delRemote.name} on the remote?" confirmLabel="Delete on remote" typed={delRemote.name} onconfirm={rmRemoteTag} oncancel={() => (delRemote = null)}>This removes the tag <b>{delRemote.name}</b> from <b>origin</b> on GitHub. Anyone who has already fetched it keeps their copy, and releases that use it may break. Your local tag is <b>not</b> deleted. This cannot be undone from this app.</ConfirmDialog>{/if}
 {#if delTag}<ConfirmDialog title="Delete local tag {delTag.name}?" confirmLabel="Delete tag" onconfirm={rmTag} oncancel={() => (delTag = null)}>Removes the tag from this computer only. A published copy on GitHub is not touched.</ConfirmDialog>{/if}
 
 <style>

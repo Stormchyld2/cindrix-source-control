@@ -27,7 +27,14 @@
   }
   $effect(() => { app.rev; branchF; wfF; void load(); });
   $effect(() => { app.rev; api.repo.branches(repo).then((b) => (rbranches = [...new Set(b.map((x) => (x.remote ? x.name.split('/').slice(1).join('/') : x.name)))])).catch(() => {}); });
-  async function loadDetail() { if (runId === null) { detail = null; return; } try { detail = await api.actions.run(repo, runId); if (jobId === null || !detail.jobs.some((j) => j.id === jobId)) jobId = detail.jobs[0]?.id ?? null; } catch (e) { flag(e); } }
+  // Artifact/detail retrieval state is explicit so an empty list is never confused with "not loaded" or "failed".
+  let detailState = $state<'idle' | 'loading' | 'error' | 'ready'>('idle'); let detailErr = $state('');
+  async function loadDetail() {
+    if (runId === null) { detail = null; detailState = 'idle'; return; }
+    const id = runId; if (detail?.run.id !== id) { detail = null; detailState = 'loading'; }
+    try { const d = await api.actions.run(repo, id); if (id !== runId) return; detail = d; detailState = 'ready'; detailErr = ''; if (jobId === null || !d.jobs.some((j) => j.id === jobId)) jobId = d.jobs[0]?.id ?? null; }
+    catch (e) { if (id !== runId) return; flag(e); detailErr = (e as { message?: string }).message ?? 'The run could not be loaded.'; if (!detail) detailState = 'error'; }
+  }
   $effect(() => { runId; void loadDetail(); log = null; });
   $effect(() => { const d = dtab, j = jobId; if (d === 'logs' && j !== null) { log = null; api.actions.jobLog(repo, j).then((r) => (log = r.text)).catch((e) => (log = `Could not load logs: ${e.message}`)); } });
   // live monitoring of an active run
@@ -89,7 +96,7 @@
       {#each filtered as r}<button class="tr row btnrow" onclick={() => { runId = r.id; top = 'actions'; }}><span style="width:260px" class="ellipsis"><b>{title(r)}</b> <span class="muted">#{r.run_number}</span></span><span style="width:120px" class="ellipsis">{r.head_branch}</span><span style="width:90px" class="kbd">{r.head_sha.slice(0, 7)}</span><span style="width:100px" class={tone(rs(r))}>{label(rs(r))}</span><span class="grow muted">{fmtDateTime(r.created_at)}</span></button>{:else}<div class="empty">No runs.</div>{/each}</div>
   {:else if top === 'artifacts'}
     <div class="panel tbl"><div class="th row"><b>Artifacts of run #{cur?.run_number ?? '—'}</b><span class="grow"></span>{#if allArtifacts.some((a) => !a.expired)}<button class="btn small" onclick={dlAll}><Download size={14} /> Download all</button>{/if}</div>
-      {#each allArtifacts as a}<div class="tr row"><Package size={18} class="muted" /><b class="grow">{a.name}</b><span class="muted">{bytes(a.size_in_bytes)}</span><span class="faint">{a.expired ? 'Expired' : `Expires ${fmtDateTime(a.expires_at)}`}</span><button class="btn small primary" disabled={a.expired} onclick={() => dlArtifact(a)}>Download</button></div>{:else}<div class="empty">Select a run on the Actions tab to see its artifacts.</div>{/each}</div>
+      {@render artifactRows()}</div>
   {:else}
     <div class="cols">
       <div class="col left">
@@ -119,7 +126,7 @@
               <div class="row"><select class="field" style="width:auto" bind:value={jobId} aria-label="Job">{#each detail.jobs as j}<option value={j.id}>{j.name}</option>{/each}</select><div class="search grow"><Search size={14} /><input class="sin" type="search" placeholder="Filter log lines…" bind:value={logQ} aria-label="Filter log" /></div><button class="btn small" onclick={dlLogs}><Download size={14} /> Download ZIP</button></div>
               <pre class="log selectable mono">{#if log === null}Loading log…{:else}{logLines.join('\n')}{/if}</pre><div class="faint" style="font-size:12px">Logs are remote content shown as plain text. Secrets are masked by GitHub; nothing here is executed.</div>
             {:else if dtab === 'artifacts'}
-              {#each allArtifacts as a}<div class="tr row"><Package size={18} class="muted" /><b class="grow">{a.name}</b><span class="muted">{bytes(a.size_in_bytes)}</span><span class="faint">{a.expired ? 'Expired' : `Expires ${fmtDateTime(a.expires_at)}`}</span><button class="btn small primary" disabled={a.expired} onclick={() => dlArtifact(a)}>Download</button></div>{:else}<div class="empty">This run produced no artifacts.</div>{/each}
+              {@render artifactRows()}
             {:else}
               <div class="kv"><span class="muted">Workflow</span><span>{wfOf(cur.workflow_id)?.path ?? title(cur)}</span><span class="muted">Event</span><span>{cur.event}</span><span class="muted">Attempt</span><span>{cur.run_attempt ?? 1}</span><span class="muted">Link</span><button class="lnk" onclick={() => runtime().host.openUrl(cur.html_url)}>Open run on GitHub</button></div>
               <div class="panel2" style="padding:12px"><b>Error Summary</b>{#if failedJobs.length}{#each failedJobs as j}<div class="danger" style="margin-top:6px">✕ {j.name}: {j.steps.filter((s) => s.conclusion === 'failure').map((s) => s.name).join(', ') || 'failed'}</div>{/each}{:else if cur.status === 'completed'}<div class="ok" style="margin-top:6px"><CircleCheck size={14} /> No failed jobs. All jobs completed {cur.conclusion === 'success' ? 'successfully' : `(${cur.conclusion})`}.</div>{:else}<div class="muted" style="margin-top:6px">Run in progress…</div>{/if}</div>
@@ -150,6 +157,17 @@
     {#snippet footer()}<button class="btn" onclick={() => (dispatch = null)}>Cancel</button><button class="btn primary" disabled={!dInfo?.supports_dispatch || missing > 0 || dBusy} onclick={doDispatch}><Play size={15} /> Run workflow</button>{/snippet}
   </Dialog>
 {/if}
+
+{#snippet artifactRows()}
+  {#if runId === null}<div class="empty">No run is selected. Choose a run on the Actions tab to see its artifacts.</div>
+  {:else if detailState === 'loading'}<div class="empty">Loading artifacts for run #{cur?.run_number ?? runId}…</div>
+  {:else if detailState === 'error'}<div class="empty"><b>Artifacts could not be retrieved.</b><span>{detailErr}</span><button class="btn small" onclick={() => void loadDetail()}>Try again</button></div>
+  {:else if allArtifacts.length === 0}<div class="empty">{cur?.status === 'completed' ? `Run #${cur?.run_number} finished without producing any artifacts.` : `Run #${cur?.run_number} is still in progress; artifacts appear once its jobs upload them.`}</div>
+  {:else}
+    {#if detailErr}<div class="banner warn" style="margin:8px"><span>The list may be out of date: {detailErr}</span><button class="btn small" onclick={() => void loadDetail()}>Retry</button></div>{/if}
+    {#each allArtifacts as a}<div class="tr row"><Package size={18} class="muted" /><b class="grow">{a.name}</b><span class="muted">{bytes(a.size_in_bytes)}</span><span class="faint">{a.expired ? 'Expired and no longer downloadable' : `Expires ${fmtDateTime(a.expires_at)}`}</span><button class="btn small primary" disabled={a.expired} onclick={() => dlArtifact(a)}>Download</button></div>{/each}
+  {/if}
+{/snippet}
 
 <style>
   .wrap { padding: 0 20px 14px; display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; } .top { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px 0; } .pad { padding: 16px; }

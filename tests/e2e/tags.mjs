@@ -1,0 +1,42 @@
+// Directive 3.12: local-only / remote-only / synchronized / divergent tags, single-tag fetch, separate local vs remote delete.
+import { seed, startServices, launch, ROOT } from './harness.mjs';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path'; import assert from 'node:assert/strict';
+const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
+seed(); const s = await startServices(); process.on('uncaughtException', (e) => { console.error(e); s.stop(); process.exit(1); });
+const name = 'Blackbox-Protocol-Tabletop'; const w = path.join(ROOT, 'work', name); const bare = path.join(ROOT, 'remotes', name + '.git');
+const id = (await s.call('mapping.open_local', { path: w })).mapping.id;
+git(w, 'config', 'user.name', 'T'); git(w, 'config', 'user.email', 't@example.invalid');
+git(w, 'tag', '-a', 'v-sync', '-m', 'shared'); git(w, 'push', '-q', 'origin', 'v-sync');
+git(w, 'tag', '-a', 'v-local', '-m', 'only local');
+git(w, 'tag', '-a', 'v-div', '-m', 'local version'); 
+const other = path.join(ROOT, 'other-tags'); (await import('node:fs')).rmSync(other, { recursive: true, force: true }); git(ROOT, 'clone', '-q', bare, other); git(other, 'config', 'user.name', 'O'); git(other, 'config', 'user.email', 'o@example.invalid');
+git(other, 'tag', '-a', 'v-remote', '-m', 'only remote'); git(other, 'tag', '-a', 'v-div', '-m', 'remote version'); git(other, 'push', '-q', 'origin', 'v-remote', 'v-div');
+const { browser, page, errors } = await launch(s.url);
+await page.dblclick(`.repo:has-text("${name}")`); await page.waitForTimeout(800);
+await page.click('nav.side [aria-label="Releases"]'); await page.waitForTimeout(500);
+await page.click('button.tab:has-text("Tags")'); await page.waitForTimeout(2500);
+const row = (t) => page.locator('.tr', { has: page.locator(`b:text-is("${t}")`) });
+const state = async (t) => (await row(t).innerText());
+assert.match(await state('v-sync'), /Synchronized/); assert.match(await state('v-local'), /Local only/);
+assert.match(await state('v-div'), /Divergent/); assert.match(await state('v-remote'), /Remote only/);
+console.log('PASS four states shown from real local+remote comparison');
+await row('v-remote').getByRole('button', { name: /Fetch/ }).click(); await page.waitForTimeout(2500);
+assert.ok(git(w, 'tag', '-l').split('\n').includes('v-remote')); assert.ok(!git(w, 'tag', '-l').includes('x-never'));
+assert.match(await state('v-remote'), /Synchronized/);
+assert.equal(git(w, 'tag', '-l', 'v-div'), 'v-div'); assert.equal(git(w, 'tag', '-l', '-n1', 'v-div').includes('local version'), true, 'divergent local tag untouched');
+console.log('PASS fetching one tag adds only that tag, divergent tag untouched');
+await row('v-sync').getByRole('button', { name: 'Details' }).click(); await page.waitForSelector('text=shared'); assert.match(await page.locator('[role=dialog]').innerText(), /Annotated[\s\S]*shared/); await page.keyboard.press('Escape');
+console.log('PASS details show commit and annotation');
+// remote delete: needs typed confirmation, local copy stays
+await row('v-sync').getByRole('button', { name: /Delete remote/ }).click();
+const dlg = page.getByRole('dialog'); const btn = dlg.getByRole('button', { name: 'Delete on remote' });
+assert.ok(await btn.isDisabled(), 'must require typing the tag name'); await dlg.getByRole('textbox').fill('v-sync'); await btn.click(); await page.waitForTimeout(2500);
+assert.ok(!git(bare, 'tag', '-l').split('\n').includes('v-sync'), 'remote tag deleted'); assert.ok(git(w, 'tag', '-l').split('\n').includes('v-sync'), 'local tag kept');
+assert.match(await state('v-sync'), /Local only/);
+// local delete leaves remote alone
+await row('v-remote').getByRole('button', { name: 'Delete local' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Delete tag' }).click(); await page.waitForTimeout(2500);
+assert.ok(git(bare, 'tag', '-l').split('\n').includes('v-remote'), 'remote tag kept'); assert.ok(!git(w, 'tag', '-l').split('\n').includes('v-remote'));
+assert.match(await state('v-remote'), /Remote only/);
+console.log('PASS remote and local deletes are separate; remote needs typed confirmation', errors);
+await browser.close(); s.stop();

@@ -359,3 +359,61 @@ fn remote_policy_rejections_are_classified_by_what_actually_happened() {
         assert_eq!(a.log(&LogQuery { limit: 5, ..Default::default() }).unwrap().len(), 1);
     }
 }
+
+#[test]
+fn remote_tag_states_fetch_one_and_separate_remote_delete() {
+    let e = env(); let remote = bare(&e, "tags.git");
+    let a = clone_of(&e, &remote, "ta"); put(&a, "f", "1\n"); commit_all(&a, "one"); a.push("origin", "main", true).unwrap();
+    let b = clone_of(&e, &remote, "tb");
+    a.create_tag("local-only", None, "only here").unwrap();
+    a.create_tag("same", None, "shared").unwrap(); a.push_tag("origin", "same").unwrap();
+    a.create_tag("will-diverge", None, "a's version").unwrap(); a.push_tag("origin", "will-diverge").unwrap();
+    // B creates a different tag with the same name locally, and A publishes a remote-only tag that B lacks
+    b.create_tag("will-diverge", None, "b's version").unwrap();
+    a.create_tag("remote-only", None, "elsewhere").unwrap(); a.push_tag("origin", "remote-only").unwrap();
+
+    let rt = b.remote_tag_refs("origin").unwrap();
+    let states: std::collections::BTreeMap<String, TagSync> = b.tag_states(&rt).unwrap().into_iter().map(|s| (s.name, s.state)).collect();
+    assert_eq!(states.get("will-diverge"), Some(&TagSync::Divergent));
+    assert_eq!(states.get("remote-only"), Some(&TagSync::RemoteOnly));
+    let sa: std::collections::BTreeMap<String, TagSync> = a.tag_states(&a.remote_tag_refs("origin").unwrap()).unwrap().into_iter().map(|s| (s.name, s.state)).collect();
+    assert_eq!(sa.get("same"), Some(&TagSync::Synchronized)); assert_eq!(sa.get("local-only"), Some(&TagSync::LocalOnly));
+    // annotated remote tags peel to the commit
+    let r = rt.iter().find(|t| t.name == "same").unwrap(); assert_ne!(r.oid, r.commit); assert_eq!(r.commit, a.resolve_commit("HEAD").unwrap().oid);
+
+    // fetch ONE tag: only that tag arrives
+    b.fetch_tag("origin", "remote-only").unwrap();
+    let names: Vec<String> = b.tags().unwrap().into_iter().map(|t| t.name).collect();
+    assert!(names.contains(&"remote-only".to_string()) && !names.contains(&"same".to_string()), "{names:?}");
+    // a divergent tag is never overwritten by a fetch
+    assert!(b.fetch_tag("origin", "will-diverge").is_err());
+    assert_eq!(b.tag_detail("will-diverge").unwrap().message, "b's version");
+    // detail shows commit + annotation
+    let d = a.tag_detail("same").unwrap(); assert!(d.annotated && d.message == "shared" && d.commit_subject == "one");
+
+    // remote delete requires confirmation and leaves the local tag alone; local delete leaves the remote alone
+    assert!(matches!(a.delete_remote_tag("origin", "same", false), Err(GitError::ConfirmationRequired(_))));
+    a.delete_remote_tag("origin", "same", true).unwrap();
+    assert!(!a.remote_tag_refs("origin").unwrap().iter().any(|t| t.name == "same"));
+    assert!(a.tags().unwrap().iter().any(|t| t.name == "same"), "local tag untouched by remote delete");
+    a.delete_tag("remote-only", true).unwrap();
+    assert!(a.remote_tag_refs("origin").unwrap().iter().any(|t| t.name == "remote-only"), "remote untouched by local delete");
+}
+
+#[test]
+fn resolve_commit_validates_and_never_substitutes() {
+    let e = env(); let remote = bare(&e, "res.git");
+    let a = clone_of(&e, &remote, "ra"); put(&a, "f", "1\n"); commit_all(&a, "first"); put(&a, "f", "2\n"); commit_all(&a, "second");
+    let head = a.resolve_commit("HEAD").unwrap();
+    assert_eq!(head.oid.len(), 40); assert_eq!(head.subject, "second");
+    let short = a.resolve_commit(&head.oid[..8]).unwrap(); assert_eq!(short.oid, head.oid); assert!(short.expanded && short.input.len() == 8);
+    assert!(!a.resolve_commit(&head.oid).unwrap().expanded);
+    assert_eq!(a.resolve_commit("main").unwrap().oid, head.oid);
+    assert!(a.resolve_commit("deadbeefdeadbeef").is_err(), "unknown commit must be rejected, not replaced");
+    assert!(a.resolve_commit("--upload-pack=x").is_err(), "option-like input rejected");
+    let br = a.remote_branch_refs("origin").unwrap(); assert!(br.is_empty(), "nothing published yet");
+    assert!(!a.resolve_commit("HEAD").unwrap().on_remote);
+    a.push("origin", "main", true).unwrap();
+    assert!(a.resolve_commit("HEAD").unwrap().on_remote, "pushed commit is reachable from origin/main");
+    assert_eq!(a.remote_branch_refs("origin").unwrap()[0].name, "main");
+}
