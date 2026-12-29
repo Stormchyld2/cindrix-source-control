@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, ChevronRight, FileText, FilePlus, Trash2, Undo2, Ellipsis, Maximize2, Settings2, Check, Info, ArrowLeft, ArrowRight, FileJson, TriangleAlert, ArrowLeftRight, GitMerge } from '@lucide/svelte';
+  import { ArrowUp, ChevronDown, ChevronRight, FileText, FilePlus, Trash2, Undo2, Ellipsis, Maximize2, Settings2, Check, Info, ArrowLeft, ArrowRight, FileJson, TriangleAlert, ArrowLeftRight, GitMerge } from '@lucide/svelte';
   import { untrack } from 'svelte';
   import { app } from '../stores/app.svelte';
   import { api } from '../api';
@@ -84,6 +84,16 @@
     const r = await app.run('Committing', () => api.repo.commit(repo, msg), { success: (c) => `Committed ${c.short} locally. Nothing was pushed.` });
     if (r) msg = '';
   }
+  /** Explicit, user-initiated: commit first; only if that succeeds, push. A failed push keeps the local commit and can be retried. */
+  async function commitAndPush() {
+    if (!st) return;
+    const c = await app.run('Committing', () => api.repo.commit(repo, msg), { refresh: false });
+    if (!c) return;
+    msg = '';
+    const pushed = await app.run('Pushing', (o) => api.repo.push(repo, !st!.upstream || st!.upstream_gone, o), { cancellable: true, success: `Committed ${c.short} and pushed it to the remote.` });
+    if (!pushed) app.toast('warning', `Commit ${c.short} was created locally but the push did not complete`, 'Your commit is safe. Fix the problem shown above, then press Push or Commit & Push again.', 'changes', { scope: 'commit-push' });
+  }
+  const canPush = $derived(!!st && st.remotes.length > 0);
   async function commitAll() { if (await app.run('Staging all', () => api.repo.stageAll(repo), { refresh: false })) await commit(); }
   async function doDiscard() { const p = discarding!; discarding = null; await app.run('Discarding changes', () => api.repo.discard(repo, p), { success: `Discarded changes to ${p.length} file${p.length > 1 ? 's' : ''}.` }); }
   async function hunk(h: number, lines: number[]) { if (!sel) return; await app.run(source === 'staged' ? 'Unstaging' : 'Staging', () => api.repo.applyHunk(repo, sel!, h, lines, source === 'staged'), { success: undefined }); }
@@ -188,7 +198,8 @@
       <textarea class="field grow" rows="3" placeholder="Describe your changes (summary on the first line)" bind:value={msg} aria-label="Commit message" onkeydown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && msgOk) commit(); }}></textarea>
       <div class="col" style="width:300px;gap:6px">
         <div class="btn-split" style="width:100%"><button class="btn primary grow" style="height:40px" disabled={!msgOk} onclick={commit} title={stagedCount === 0 ? 'Stage at least one file first' : ''}><Check size={18} /> Commit Locally {#if stagedCount}({stagedCount}){/if}</button>
-          <Menu items={[{ label: 'Stage all changes, then commit locally', disabled: !changes.length || !msg.trim(), onclick: commitAll }]} label="More commit options">{#snippet trigger()}<span class="btn primary" style="height:40px;width:34px;border-top-left-radius:0;border-bottom-left-radius:0;border-left-color:#ffffff40"><ChevronDown size={16} /></span>{/snippet}</Menu></div>
+          <Menu items={[{ label: 'Commit & Push', disabled: !msgOk || !canPush, onclick: commitAndPush }, { label: 'Stage all changes, then commit locally', disabled: !changes.length || !msg.trim(), onclick: commitAll }]} label="More commit options">{#snippet trigger()}<span class="btn primary" style="height:40px;width:34px;border-top-left-radius:0;border-bottom-left-radius:0;border-left-color:#ffffff40"><ChevronDown size={16} /></span>{/snippet}</Menu></div>
+        <button class="btn grow" style="height:36px" disabled={!msgOk || !canPush} onclick={commitAndPush} title={!canPush ? 'This repository has no remote to push to' : stagedCount === 0 ? 'Stage at least one file first' : 'Commit the staged files, then push this branch'}><ArrowUp size={16} /> Commit &amp; Push</button>
         <div class="note"><Info size={16} /><span>This will create a local commit only. Use <b>Push</b> to publish to GitHub.</span></div>
       </div>
     </div>
