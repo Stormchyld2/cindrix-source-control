@@ -18,8 +18,9 @@ await step('nothing runs when a repository is opened; panels start hidden', asyn
 });
 await step('Terminal runs real commands in the repository folder and shows output', async () => {
   await strip.getByRole('button', { name: 'Terminal panel' }).click(); await page.getByLabel('Terminal command').waitFor();
-  await send('echo hello-from-terminal'); await page.waitForFunction(() => /hello-from-terminal/.test(document.querySelector('[aria-label="Terminal output"]')?.textContent ?? '') , null, { timeout: 8000 });
-  await send(process.platform === 'win32' ? 'cd' : 'pwd'); await page.waitForFunction((n) => (document.querySelector('[aria-label="Terminal output"]')?.textContent ?? '').includes(n), N, { timeout: 8000 });
+  // The typed command is echoed locally, so assert on a computed value that only real shell output can contain.
+  await send(process.platform === 'win32' ? 'Write-Output ("marker-" + (20+22))' : 'echo marker-$((20+22))'); await page.waitForFunction(() => /marker-42/.test(document.querySelector('[aria-label="Terminal output"]')?.textContent ?? ''), null, { timeout: 15000 });
+  await send(process.platform === 'win32' ? '(Get-Location).Path' : 'pwd'); await page.waitForFunction((n) => (document.querySelector('[aria-label="Terminal output"]')?.textContent ?? '').split('\n').some((l) => l.includes(n) && !l.startsWith('>')), N, { timeout: 15000 });
 });
 await step('floating, hiding and re-docking keep the same session and its output', async () => {
   await page.getByRole('button', { name: 'Float Terminal' }).click(); await page.locator('section.fw').waitFor(); assert.equal(await page.locator('section.tray').count(), 0);
@@ -28,7 +29,7 @@ await step('floating, hiding and re-docking keep the same session and its output
   const moved = await page.locator('section.fw').boundingBox(); assert.ok(moved.x > box.x + 50 && moved.y > box.y + 30, 'window moved');
   await page.getByRole('button', { name: 'Hide Terminal' }).click(); assert.equal(await page.locator('section.fw').count(), 0);
   assert.equal((await s.call('proc.list', {})).processes.filter((p) => p.running).length, 1, 'shell still running while hidden');
-  await strip.getByRole('button', { name: 'Terminal panel' }).click(); assert.match(await term().innerText(), /hello-from-terminal/);
+  await strip.getByRole('button', { name: 'Terminal panel' }).click(); assert.match(await term().innerText(), /marker-42/);
   await send('echo still-same-session'); await page.waitForFunction(() => /still-same-session/.test(document.querySelector('[aria-label="Terminal output"]')?.textContent ?? ''), null, { timeout: 8000 });
 });
 await step('panel arrangement persists across a reload and never lands off screen', async () => {
