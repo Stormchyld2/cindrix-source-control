@@ -43,7 +43,7 @@ try {
     await noSecret(page);
   });
   await step('Settings shows an actionable message and Refresh gives visible feedback', async () => {
-    await page.click('nav.side >> text=Settings'); await page.waitForSelector('text=GitHub Connection');
+    await page.click('nav.side [aria-label="Settings"]'); await page.waitForSelector('text=GitHub Connection');
     const card = page.locator('section.card:has-text("GitHub Connection")');
     assert.ok(/rejected|expired|revoked/i.test(await card.innerText()), 'no actionable message in the GitHub card');
     await card.locator('button:has-text("Refresh")').click();
@@ -53,7 +53,7 @@ try {
     await noSecret(page);
   });
   await step('Repositories Refresh explains why the list is not live', async () => {
-    await page.click('nav.side >> text=Repositories'); await sleep(800);
+    await page.click('nav.side [aria-label="Repositories"]'); await sleep(800);
     await page.locator('button[aria-label="Refresh"]').click(); await sleep(4000);
     const toasts = (await page.locator('.toast').allInnerTexts()).join(' || '); console.log('   toasts:', toasts.replace(/\n/g, ' | '));
     assert.ok(/Could not refresh from GitHub|rejected/i.test(toasts), 'refresh stayed silent');
@@ -66,7 +66,7 @@ try {
   });
   // 3. explicit Disconnect stays effective even after the data folder is deleted
   await step('explicit Disconnect removes the credential and persists', async () => {
-    await page.click('nav.side >> text=Settings'); await page.waitForSelector('text=GitHub Connection');
+    await page.click('nav.side [aria-label="Settings"]'); await page.waitForSelector('text=GitHub Connection');
     const b = page.locator('section.card:has-text("GitHub Connection") button:has-text("Disconnect")'); assert.ok(await b.isEnabled(), 'Disconnect is disabled');
     await b.click(); await page.getByRole('button', { name: 'Disconnect', exact: true }).last().click(); await sleep(2500);
     assert.equal(cred('exists', 'github-token'), 'absent', 'credential still present after Disconnect');

@@ -55,7 +55,7 @@ const call = (op, args = {}) => page.evaluate(async ([o, a]) => window.__TAURI_I
 const mapped = await call('mapping.open_local', { path: repo });
 const id = mapped.mapping.id; await call('mapping.set_active', { id });
 await page.reload(); await page.waitForSelector('.shell'); await sleep(2000);
-await page.click('nav.side >> text=Changes'); await sleep(1500);
+await page.click('nav.side [aria-label="Changes"]'); await sleep(1500);
 
 const gitStarts = () => events().filter((e) => e.kind === 'process' && /^git(-remote-https)?\.exe$/i.test(e.name));
 async function sustained(label, ms, withGitOps) {
@@ -65,7 +65,7 @@ async function sustained(label, ms, withGitOps) {
     if (withGitOps) {
       await call('repo.status', { repo: id }); await call('mapping.list');
       if (n % 3 === 0) await call('repo.fetch', { repo: id });
-      await page.click(['nav.side >> text=Changes', 'nav.side >> text=History', 'nav.side >> text=Branches'][n % 3]);
+      await page.click(['nav.side [aria-label="Changes"]', 'nav.side [aria-label="History"]', 'nav.side [aria-label="Branches"]'][n % 3]);
       await page.locator('button:has-text("Fetch")').first().click().catch(() => {});
     }
     await sleep(2500);
@@ -75,9 +75,9 @@ async function sustained(label, ms, withGitOps) {
 }
 const onCount = await sustained('auto-refresh ON  (focus events + manual refresh + git operations)', PHASE_MS, true);
 // Turn Auto-refresh off the way a user does: through the Settings screen (this also updates the UI's own state).
-await page.click('nav.side >> text=Settings'); await page.getByLabel('Auto-refresh repository status').uncheck(); await sleep(1500);
+await page.click('nav.side [aria-label="Settings"]'); await page.getByLabel('Auto-refresh repository status').uncheck(); await sleep(1500);
 assert.ok(fs.readFileSync(path.join(app, 'CindrixData', 'settings.json'), 'utf8').includes('"auto_refresh": false'), 'setting not persisted as off');
-await page.click('nav.side >> text=Changes'); await sleep(8000);
+await page.click('nav.side [aria-label="Changes"]'); await sleep(8000);
 const offIdle = await sustained('auto-refresh OFF (idle, focus events only)', PHASE_MS, false);
 const offManual = (async () => { const b = gitStarts().length; await call('repo.status', { repo: id }); await sleep(1500); return gitStarts().length - b; })();
 const manual = await offManual; console.log('auto-refresh OFF, one manual status call -> git processes started:', manual);

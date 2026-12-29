@@ -17,7 +17,7 @@ for (const n of [repo, 'Avendria-Legacy', 'cindrix-codex', 'cindrix-imprint']) i
 const { browser, page, errors } = await launch(s.url);
 const settle = () => page.waitForTimeout(900);
 await page.dblclick(`.repo:has-text("${repo}")`);
-await page.click('nav.side >> text=Changes'); await settle();
+await page.click('nav.side [aria-label="Changes"]'); await settle();
 
 await step('commit only staged files; unstaged stay; nothing published', async () => {
   const remoteBefore = git(bare(repo), 'rev-parse', 'HEAD');
@@ -48,13 +48,13 @@ await step('discard requires confirmation and restores file', async () => {
 });
 
 await step('Branches screen lists real branches', async () => {
-  await page.click('nav.side >> text=Branches'); await settle();
+  await page.click('nav.side [aria-label="Branches"]'); await settle();
   const t = await page.locator('.bl').innerText();
   for (const b of git(work(repo), 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n')) assert.ok(t.includes(b), 'missing ' + b);
 });
 
 await step('Avendria ahead 3 / codex behind 1 shown from real state', async () => {
-  await page.click('nav.side >> text=Repositories'); await settle();
+  await page.click('nav.side [aria-label="Repositories"]'); await settle();
   const t = await page.locator('main').innerText();
   assert.ok(/Avendria-Legacy/.test(t) && /cindrix-codex/.test(t));
   const a = await s.call('repo.status', { repo: ids['Avendria-Legacy'] }); assert.equal(a.ahead, 3);
@@ -72,8 +72,8 @@ await step('merge conflict resolved through the conflict editor UI', async () =>
   await s.call('repo.fetch', { repo: ids[n] });
   await s.call('repo.pull', { repo: ids[n], strategy: 'merge' }).catch(() => {});
   assert.ok(git(w, 'status', '--porcelain').includes('UU'), 'expected a real merge conflict');
-  await page.click('nav.side >> text=Repositories'); await settle();
-  await page.dblclick(`.repo:has-text("${n}")`); await page.click('nav.side >> text=Changes'); await settle();
+  await page.click('nav.side [aria-label="Repositories"]'); await settle();
+  await page.dblclick(`.repo:has-text("${n}")`); await page.click('nav.side [aria-label="Changes"]'); await settle();
   await page.locator(`text=${f}`).first().click(); await settle();
   await page.click('button:has-text("Use both")'); await page.waitForTimeout(300);
   const ta = await page.inputValue('[aria-label="Resolved result"]');
@@ -86,7 +86,7 @@ await step('merge conflict resolved through the conflict editor UI', async () =>
 });
 
 await step('GitHub-dependent ops fail typed when not connected, local git unaffected', async () => {
-  await page.click('nav.side >> text=Actions').catch(() => {}); await settle();
+  await page.click('nav.side [aria-label="Actions"]').catch(() => {}); await settle();
   assert.ok(await page.getByText('GitHub is not connected').first().isVisible());
 });
 

@@ -147,6 +147,12 @@ class AppState {
       return undefined;
     } finally { this.busy = this.busy.filter((b) => b.id !== id); }
   }
+  /** Save a preference immediately (optimistic, no busy bar); reverts and reports if saving fails. */
+  async setPref(p: Partial<Preferences>): Promise<void> {
+    const before = this.prefs; if (!before) return;
+    this.prefs = { ...before, ...p };
+    try { this.prefs = await api.app.updatePrefs(p); } catch (e) { this.prefs = before; this.fail(e); }
+  }
   cancel(id: string) { void runtime().bridge.cancel(id); }
 }
 

@@ -40,7 +40,7 @@ await step('first launch: data folder created and writable', async () => {
   const { b, pg } = await attach();
   assert.ok(fs.statSync(data).isDirectory(), 'CindrixData missing');
   const probe = path.join(data, 'probe.tmp'); fs.writeFileSync(probe, 'x'); fs.unlinkSync(probe);
-  await pg.click('nav.side >> text=Settings'); await pg.waitForSelector('#db');
+  await pg.click('nav.side [aria-label="Settings"]'); await pg.waitForSelector('#db');
   await pg.fill('#db', value); await pg.press('#db', 'Tab'); await sleep(1500);
   const s = fs.readFileSync(path.join(data, 'settings.json'), 'utf8'); assert.ok(s.includes(value), 'settings.json lacks the saved value');
   await b.close();
@@ -51,7 +51,7 @@ fs.writeFileSync(path.join(data, 'user-keep.txt'), 'precious');
 let p2 = launch();
 await step('restart: setting persisted in UI and existing data untouched', async () => {
   const { b, pg } = await attach();
-  await pg.click('nav.side >> text=Settings'); await pg.waitForSelector('#db');
+  await pg.click('nav.side [aria-label="Settings"]'); await pg.waitForSelector('#db');
   assert.equal(await pg.inputValue('#db'), value);
   assert.equal(fs.readFileSync(path.join(data, 'user-keep.txt'), 'utf8'), 'precious');
   assert.ok(fs.readFileSync(path.join(data, 'settings.json'), 'utf8').includes(value));
