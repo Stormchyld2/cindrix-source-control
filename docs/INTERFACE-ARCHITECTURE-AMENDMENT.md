@@ -183,3 +183,27 @@ This interface amendment is owner-approved. Integrate it into the current develo
 - Layout store (persisted JSON), explorer/preview/split/maximize, docked/floating tool windows: delivered with the Files page and Terminal/Output/Problems packages, built on one shared layout/state store.
 - Docking library and Tauri secondary-window evaluation: recorded in `docs/DONOR-ASSESSMENT.md` before any custom docking code is written.
 - Status of each acceptance item 1–17 is tracked in `docs/ACCEPTANCE-MATRIX.md` and is not claimed until verified on the packaged Windows app.
+
+### Status of the 17 acceptance checks (2026-12-29)
+
+Automated on a browser-driven build (real Rust service, real files and processes) unless noted. None is claimed as owner-accepted; the owner must verify them on the packaged Windows app.
+
+| # | Check | Status | Evidence |
+|---|---|---|---|
+| 1 | First launch collapsed | Automated | `tests/e2e/nav.mjs` step 1; packaged check asserts it |
+| 2 | Each collapsed icon opens its section | Automated | nav.mjs step 2 |
+| 3 | Expanded labels correct | Automated | nav.mjs step 3 |
+| 4 | Expand/collapse preserves page state | Automated | nav.mjs step 4 |
+| 5 | Workspace switching in both configurations | Automated | nav.mjs step 5 |
+| 6 | Explorer collapses and restores | Partial | Toggle implemented and used by tests; no dedicated assertion on width restore |
+| 7 | Markdown preview collapses/restores | Automated | files.mjs (editor only / split / preview only) |
+| 8 | Maximize and restore preserve documents | Automated | files.mjs split/maximize step |
+| 9 | Docking and floating behaviours | Automated | tools.mjs |
+| 10 | Processes continue when panels are hidden | Automated | tools.mjs step 3 |
+| 11 | Floating windows modeless | Partial | Windows do not block the page (used while interacting with it); no explicit modality assertion |
+| 12 | Multi-monitor | **Not built** | Floating panels are in-app; no native secondary windows |
+| 13 | Layout survives restart | Automated | nav.mjs step 13; tools.mjs reload step |
+| 14 | Invalid saved positions recover | Automated | tools.mjs and resolutions.mjs (off-screen position clamped) |
+| 15 | No inaccessible controls at supported resolutions | Automated (browser) | resolutions.mjs, 8 sizes incl. 125/150 % scaling; native DPI is owner-verified |
+| 16 | Existing functionality still works | Automated | flows, diffstate, tags, repomgmt, commitpush e2e plus all Rust tests |
+| 17 | No unsaved content lost through layout changes | Automated | files.mjs (tab switch, page switch, split, maximize with a dirty buffer) |

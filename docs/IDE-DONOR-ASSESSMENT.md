@@ -26,3 +26,13 @@ Status: assessment recorded 2026-12-29 (directive §6). Versions are the npm `la
 4. **Process execution** (terminal, tasks) goes through one native service (spawn with `hide_console`, per-process output ring buffer, cancel, exit code, elapsed). Hiding or undocking a panel only detaches the view; the process keeps running. Commands never auto-run when a repository opens; commands that change files, dependencies or the system are labelled and need explicit authorization.
 5. **Docking.** Evaluated: golden-layout, dockview, flexlayout, rc-dock and Tauri multi-window. Docking libraries are mostly React/vanilla; a Svelte 5 adaptation would cost as much as a purpose-built, small grid with persisted JSON layout. Decision recorded in the layout package (see docs/ACCEPTANCE-MATRIX.md); floating tool windows are implemented as in-app modeless panels first and as native Tauri secondary windows where WebView2 behaviour is verified on Windows.
 6. **Modules** (Files/IDE, Environment, Code Testing, Terminal) are switchable in Settings; disabling hides UI and stops services without deleting data. The app remains fully usable as a source-control and manuscript tool with every development module off.
+
+## Implementation outcome (2026-12-29)
+
+What was built differs from the plan above in these recorded ways:
+
+- **Terminal:** adopted a native Rust process service (std::process with piped I/O, `hide_console`, process-tree kill) instead of `portable-pty` + xterm.js. The Terminal is line based. xterm.js/ConPTY remains the planned upgrade for full-screen programs; it needs a licence/dependency review of `portable-pty` before adoption.
+- **Docking:** implemented the purpose-built layout store described in decision 5: a docked tray, in-app floating windows clamped to the visible area, and persisted JSON. Native Tauri secondary windows were **not** built, so multi-monitor placement is not available and amendment item 12 is not met.
+- **Highlighting:** Monaco's built-in Monarch languages only (no TextMate/shiki). Svelte is highlighted as HTML and labelled as such in the status bar.
+- **Markdown:** markdown-it 15 + markdown-it-task-lists + markdown-it-anchor + DOMPurify 3, as planned. No remote fetching.
+- **Dependencies added** (all MIT unless noted; no SQL/SQLite anywhere, checked in `pnpm-lock.yaml` and `Cargo.lock`): monaco-editor 0.58.0, markdown-it, markdown-it-task-lists, markdown-it-anchor, dompurify (MPL-2.0 OR Apache-2.0), @types/markdown-it. Rust: `regex`, `base64` (MIT/Apache-2.0).
