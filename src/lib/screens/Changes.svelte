@@ -47,13 +47,20 @@
   $effect(() => { const list = changes; untrack(() => { if (!list.some((c) => c.path === sel)) sel = list[0]?.path ?? null; if (picked.size) picked = new Set([...picked].filter((p) => list.some((c) => c.path === p))); }); });
   // choose the diff source that has content for the selected file
   $effect(() => { const c = cur; if (c) source = c.unstaged !== 'none' ? 'unstaged' : 'staged'; });
+  // Root cause of the diff "flash": this effect re-runs on every app.rev change (each status refresh) and used to
+  // blank `diff`/`fileText` first, unmounting the diff view (losing scroll, selected lines, hunk focus). Now the
+  // current content stays mounted while the new data loads, and it is replaced only when it actually differs.
+  let shownKey = '';
+  let reqSeq = 0;
   $effect(() => {
     const f = sel, s = source, t = tab; app.rev; const id = repo; st?.head_oid;
-    diff = null; diffErr = ''; fileText = null;
+    const key = `${id}|${f}|${s}|${t}`;
+    if (key !== shownKey) { diff = null; diffErr = ''; fileText = null; shownKey = key; hunkIdx = 0; hunkFocus = -1; }
     if (!f || !cur || cur.conflicted) return;
-    if (t === 'diff') api.repo.diff(id, f, s).then((d) => (diff = d)).catch((e) => (diffErr = e.message));
-    else if (t === 'file') api.repo.fileContent(id, f).then((x) => (fileText = x)).catch((e) => (diffErr = e.kind === 'io' ? 'This file no longer exists in the working tree.' : e.message));
-    else api.repo.fileHistory(id, f).then((x) => (fhist = x.commits)).catch((e) => (diffErr = e.message));
+    const my = ++reqSeq; const stale = () => my !== reqSeq;
+    if (t === 'diff') api.repo.diff(id, f, s).then((d) => { if (!stale() && JSON.stringify(d) !== JSON.stringify(diff)) diff = d; diffErr = ''; }).catch((e) => { if (!stale()) diffErr = e.message; });
+    else if (t === 'file') api.repo.fileContent(id, f).then((x) => { if (!stale() && JSON.stringify(x) !== JSON.stringify(fileText)) fileText = x; }).catch((e) => { if (!stale()) diffErr = e.kind === 'io' ? 'This file no longer exists in the working tree.' : e.message; });
+    else api.repo.fileHistory(id, f).then((x) => { if (!stale() && JSON.stringify(x.commits) !== JSON.stringify(fhist)) fhist = x.commits; }).catch((e) => { if (!stale()) diffErr = e.message; });
   });
 
   const total = $derived(diff ? `${diff.additions + diff.deletions} change${diff.additions + diff.deletions === 1 ? '' : 's'} (${diff.additions} addition${diff.additions === 1 ? '' : 's'}, ${diff.deletions} deletion${diff.deletions === 1 ? '' : 's'})` : '');
