@@ -83,8 +83,7 @@ fn interactive_session_accepts_input_and_survives_until_cancelled() {
 }
 #[test]
 fn program_runs_without_a_shell_and_arguments_are_not_interpreted() {
-    let t = t();
-    #[cfg(windows)] let (prog, args) = ("cmd.exe", vec!["/C", "echo", "a&b"]); #[cfg(not(windows))] let (prog, args) = ("echo", vec!["a;touch pwned", "&&", "b"]);
-    let id = t.c("proc.start", json!({ "program": prog, "args": args })).unwrap()["id"].as_str().unwrap().to_string(); let (text, p) = t.wait(&id);
-    assert_eq!(p["exit_code"], json!(0), "{text}"); #[cfg(not(windows))] { assert!(text.contains("touch pwned"), "{text}"); }
+    let t = t(); let nasty = "a&b;touch pwned && c | d";
+    let id = t.c("proc.start", json!({ "program": "node", "args": ["-e", "console.log(process.argv[1])", nasty] })).unwrap()["id"].as_str().unwrap().to_string(); let (text, p) = t.wait(&id);
+    assert_eq!(p["exit_code"], json!(0), "{text}"); assert!(text.contains(nasty), "{text}");
 }
