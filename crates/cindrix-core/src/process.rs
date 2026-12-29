@@ -235,3 +235,21 @@ fn kill_tree(p: &Proc) {
     { let mut c = mk("pkill"); c.args(["-KILL", "-P", &p.pid.to_string()]).stdout(Stdio::null()).stderr(Stdio::null()); let _ = c.status(); }
     if let Some(ch) = p.child.lock().unwrap().as_mut() { let _ = ch.kill(); }
 }
+
+pub struct Probe { pub found: bool, pub ok: bool, pub output: String }
+/// Run a short, read-only query such as `node --version`, with a time limit. Only used from an explicit "Check tools" action.
+pub fn probe(root: &Path, program: &str, args: &[&str], secs: u64) -> Probe {
+    let spec = StartSpec { repo: None, root: root.to_path_buf(), cwd: root.to_path_buf(), cwd_rel: String::new(), shell: String::new(), command: String::new(), program: Some(program.into()), args: args.iter().map(|s| s.to_string()).collect(), label: "probe".into(), interactive: false, modifies: false, timeout_secs: None, git_bash: None, env: vec![] };
+    let Ok(mut cmd) = build_command(&spec) else { return Probe { found: false, ok: false, output: String::new() } };
+    let Ok(mut child) = cmd.spawn() else { return Probe { found: false, ok: false, output: String::new() } };
+    drop(child.stdin.take());
+    let (mut so, mut se) = (child.stdout.take(), child.stderr.take());
+    let h1 = std::thread::spawn(move || { let mut b = String::new(); if let Some(s) = so.as_mut() { let _ = s.take(64 * 1024).read_to_string(&mut b); } b });
+    let h2 = std::thread::spawn(move || { let mut b = String::new(); if let Some(s) = se.as_mut() { let _ = s.take(64 * 1024).read_to_string(&mut b); } b });
+    let t0 = Instant::now(); let mut ok = false;
+    loop {
+        match child.try_wait() { Ok(Some(st)) => { ok = st.success(); break; } Ok(None) => { if t0.elapsed() > Duration::from_secs(secs) { let _ = child.kill(); break; } std::thread::sleep(Duration::from_millis(30)); } Err(_) => break }
+    }
+    let out = h1.join().unwrap_or_default(); let err = h2.join().unwrap_or_default();
+    let text = clean_output(if out.trim().is_empty() { &err } else { &out }); Probe { found: true, ok, output: text.lines().next().unwrap_or("").chars().take(200).collect() }
+}

@@ -43,7 +43,7 @@ export interface Preferences {
   theme: string; interface_scale: number; diff_view: 'side-by-side' | 'unified'; default_branch_name: string; workspace_location: string;
   default_repo_view: 'list' | 'grid'; restore_last_workspace: boolean; check_updates: boolean; confirm_destructive: boolean; file_icons: boolean;
   show_ahead_behind: boolean; auto_refresh: boolean; git_path: string | null; pull_strategy: 'merge' | 'rebase' | 'ff_only';
-  git_user_name: string; git_user_email: string; git_transport: 'app-token' | 'git-helper'; github_client_id: string; last_screen: string; nav_collapsed: boolean;
+  git_user_name: string; git_user_email: string; git_transport: 'app-token' | 'git-helper'; github_client_id: string; last_screen: string; nav_collapsed: boolean; disabled_modules: string[];
 }
 export interface GitInfo { installed: boolean; version?: string; path?: string; error?: string; remediation?: string }
 export interface AppInfo { version: string; git: GitInfo; credential_backend: string; credentials_secure: boolean; settings_path: string; settings_warning: string | null; os: string; arch: string }
@@ -82,3 +82,14 @@ export interface RecoveredBuffer { repo: string; path: string; text: string; bas
 
 export interface ProcInfo { id: string; label: string; shell: string; command: string; cwd: string; repo: string | null; modifies: boolean; running: boolean; exit_code: number | null; cancelled: boolean; timed_out: boolean; elapsed_ms: number; started_at: string }
 export interface ProcPoll { chunks: { seq: number; stream: 'stdout' | 'stderr'; text: string; t_ms: number }[]; next: number; running: boolean; exited: boolean; exit_code: number | null; cancelled: boolean; timed_out: boolean; elapsed_ms: number; dropped: number }
+
+export interface EnvDep { name: string; range: string; dev: boolean; locked: string | null; installed: string | null }
+export interface EnvProject {
+  dir: string; kinds: ('node' | 'rust' | 'python')[]; tauri: boolean;
+  node: { error?: string; name?: string; package_manager?: string; package_manager_source?: string; lockfile?: string | null; node_modules?: boolean; scripts?: { name: string; command: string }[]; deps?: EnvDep[]; engines?: Record<string, string> } | null;
+  rust: { name?: string; deps?: EnvDep[]; lockfile?: string | null; workspace_members?: string[]; locked_packages?: number } | null;
+  python: { files?: string[]; deps?: EnvDep[]; venv?: string | null; has_tests?: boolean; pytest?: boolean } | null;
+}
+export interface EnvTool { id: string; label: string; found: boolean; version: string; needed_for: string; how_to_fix: string }
+export interface TaskDef { id: string; name: string; program?: string; args?: string[]; command?: string; shell?: string; cwd?: string; modifies?: boolean; timeout_secs?: number }
+export interface SeqDef { id: string; name: string; steps: string[]; stop_on_failure: boolean }

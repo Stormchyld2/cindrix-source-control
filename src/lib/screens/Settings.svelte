@@ -63,6 +63,10 @@
     <div class="row"><label class="grow" for="ps">Pull strategy</label><select id="ps" class="field" style="width:200px" value={p?.pull_strategy} onchange={(e) => save({ pull_strategy: e.currentTarget.value as never })}><option value="merge">Merge</option><option value="rebase">Rebase</option><option value="ff_only">Fast-forward only</option></select></div>
     <label class="row"><input type="checkbox" checked={p?.show_ahead_behind} onchange={(e) => save({ show_ahead_behind: e.currentTarget.checked })} /> Show ahead/behind indicators</label>
     <label class="row"><input type="checkbox" checked={p?.auto_refresh} onchange={(e) => save({ auto_refresh: e.currentTarget.checked })} /> Auto-refresh repository status</label>
+    <div class="label" style="margin-top:8px">Optional modules</div>
+    {#each [['files', 'Files (editor, explorer, search)'], ['environment', 'Environment'], ['code_testing', 'Code Testing'], ['panels', 'Terminal, Output and Problems panels']] as [id, label]}
+      <label class="row"><input type="checkbox" checked={app.moduleOn(id)} onchange={(e) => save({ disabled_modules: e.currentTarget.checked ? (p?.disabled_modules ?? []).filter((m) => m !== id) : [...(p?.disabled_modules ?? []), id] })} /> {label}</label>{/each}
+    <div class="faint note">Turning a module off hides it. Your saved tasks, layouts and open files are kept and come back when you turn it on again.</div>
   </section>
 {/snippet}
 

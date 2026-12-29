@@ -109,6 +109,14 @@ export const api = {
     downloadAsset: (repo: string, asset_id: number, dest_dir: string) => c<{ path: string }>('releases.download_asset', { repo, asset_id, dest_dir }),
     visibility: (repo: string) => c<{ private: boolean; full_name: string }>('releases.visibility', { repo }),
   },
+  env: {
+    scan: (repo: string) => c<{ projects: T.EnvProject[] }>('env.scan', { repo }),
+    checkTools: (repo: string) => c<{ tools: T.EnvTool[] }>('env.check_tools', { repo }),
+  },
+  tasks: {
+    get: (repo: string) => c<{ tasks: T.TaskDef[]; sequences: T.SeqDef[]; warning?: string }>('tasks.get', { repo }),
+    set: (repo: string, tasks: T.TaskDef[], sequences: T.SeqDef[]) => c<{ ok: boolean }>('tasks.set', { repo, tasks, sequences }),
+  },
   proc: {
     shells: () => c<{ shells: { id: string; label: string; path: string }[] }>('proc.shells', {}),
     start: (repo: string, a: { shell?: string; command?: string; program?: string; args?: string[]; cwd?: string; label?: string; interactive?: boolean; modifies?: boolean; confirmed?: boolean; timeout_secs?: number }) => c<{ id: string }>('proc.start', { repo, ...a }),

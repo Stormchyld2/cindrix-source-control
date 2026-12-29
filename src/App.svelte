@@ -1,7 +1,7 @@
 <script lang="ts">
   import Github from './lib/components/Github.svelte';
   import { onMount } from 'svelte';
-  import { Layers, FolderGit2, Files as FilesIcon, GitCompare, History as HistoryIcon, GitBranch, Workflow, Package, Settings as Cog, Minus, Square, X, ChevronDown, Folder, TriangleAlert, WifiOff, PanelLeftOpen, PanelLeftClose, Bell } from '@lucide/svelte';
+  import { Layers, FolderGit2, Files as FilesIcon, Cpu, FlaskConical, GitCompare, History as HistoryIcon, GitBranch, Workflow, Package, Settings as Cog, Minus, Square, X, ChevronDown, Folder, TriangleAlert, WifiOff, PanelLeftOpen, PanelLeftClose, Bell } from '@lucide/svelte';
   import NotificationsDialog from './lib/components/NotificationsDialog.svelte';
   import SwitchWorkspaceDialog from './lib/components/SwitchWorkspaceDialog.svelte';
   import logoUrl from './assets/cindrix-logo.png';
@@ -14,6 +14,8 @@
   import Repositories from './lib/screens/Repositories.svelte';
   import Changes from './lib/screens/Changes.svelte';
   import Files from './lib/screens/Files.svelte';
+  import Environment from './lib/screens/Environment.svelte';
+  import CodeTesting from './lib/screens/CodeTesting.svelte';
   import ToolHost from './lib/tools/ToolHost.svelte';
   import { layout } from './lib/stores/layout.svelte';
   import { files as filesStore } from './lib/stores/files.svelte';
@@ -23,15 +25,17 @@
   import Releases from './lib/screens/Releases.svelte';
   import Settings from './lib/screens/Settings.svelte';
 
-  const nav: { id: Screen; label: string; icon: typeof Layers }[] = [
+  const MODULE: Partial<Record<Screen, string>> = { files: 'files', environment: 'environment', testing: 'code_testing' };
+  const allNav: { id: Screen; label: string; icon: typeof Layers }[] = [
     { id: 'repositories', label: 'Repositories', icon: FolderGit2 }, { id: 'files', label: 'Files', icon: FilesIcon }, { id: 'changes', label: 'Changes', icon: GitCompare }, { id: 'history', label: 'History', icon: HistoryIcon },
-    { id: 'branches', label: 'Branches', icon: GitBranch }, { id: 'actions', label: 'Actions', icon: Workflow }, { id: 'releases', label: 'Releases', icon: Package },
+    { id: 'branches', label: 'Branches', icon: GitBranch }, { id: 'environment', label: 'Environment', icon: Cpu }, { id: 'testing', label: 'Code Testing', icon: FlaskConical }, { id: 'actions', label: 'Actions', icon: Workflow }, { id: 'releases', label: 'Releases', icon: Package },
   ];
+  const nav = $derived(allNav.filter((n) => !MODULE[n.id] || app.moduleOn(MODULE[n.id]!)));
   /** Collapsed (icon-only) is the first-launch default; the user's choice is saved in preferences. */
   const collapsed = $derived(app.prefs?.nav_collapsed ?? true);
   let switching = $state(false); let notes = $state(false);
   const toggleNav = () => void app.setPref({ nav_collapsed: !collapsed });
-  const needsRepo = (s: Screen) => ['files', 'changes', 'history', 'branches', 'actions', 'releases'].includes(s);
+  const needsRepo = (s: Screen) => ['files', 'environment', 'testing', 'changes', 'history', 'branches', 'actions', 'releases'].includes(s);
   const win = runtime().host.window;
   let maximized = $state(false);
 
@@ -105,13 +109,13 @@
     {#if needsRepo(app.screen)}
       {#if app.active}
         <RepoHeader />
-        {#if app.screen === 'files'}<Files />{:else if app.screen === 'changes'}<Changes />{:else if app.screen === 'history'}<History />{:else if app.screen === 'branches'}<Branches />{:else if app.screen === 'actions'}<Actions />{:else}<Releases />{/if}
+        {#if app.screen === 'files'}<Files />{:else if app.screen === 'environment'}<Environment />{:else if app.screen === 'testing'}<CodeTesting />{:else if app.screen === 'changes'}<Changes />{:else if app.screen === 'history'}<History />{:else if app.screen === 'branches'}<Branches />{:else if app.screen === 'actions'}<Actions />{:else}<Releases />{/if}
       {:else}
         <div class="empty" style="flex:1"><Layers size={44} /><h2>Select a repository</h2><span>Choose or add a repository to see its changes, history, branches, Actions and releases.</span><button class="btn primary" onclick={() => app.go('repositories')}>Go to Repositories</button></div>
       {/if}
     {:else if app.screen === 'repositories'}<Repositories />
     {:else}<Settings />{/if}
-    <ToolHost />
+    {#if app.moduleOn('panels')}<ToolHost />{/if}
   </main>
 </div>
 {#if notes}<NotificationsDialog onclose={() => (notes = false)} />{/if}

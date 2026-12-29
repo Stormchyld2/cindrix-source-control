@@ -76,6 +76,8 @@ pub struct Preferences {
     pub last_screen: String,
     /// Main navigation tray: `true` = collapsed icon-only (the first-launch default), `false` = expanded with labels.
     pub nav_collapsed: bool,
+    /// Optional modules the user switched off in Settings (ids: files, environment, code_testing, panels). Data is never deleted by turning one off.
+    pub disabled_modules: Vec<String>,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -83,7 +85,7 @@ impl Default for Preferences {
             theme: "dark-cindrix".into(), interface_scale: 100, diff_view: "side-by-side".into(), default_branch_name: "main".into(),
             workspace_location: String::new(), default_repo_view: "list".into(), restore_last_workspace: true, check_updates: false,
             confirm_destructive: true, file_icons: true, show_ahead_behind: true, auto_refresh: true, git_path: None,
-            pull_strategy: "merge".into(), git_user_name: String::new(), git_user_email: String::new(), git_transport: "app-token".into(), github_client_id: String::new(), last_screen: "repositories".into(), nav_collapsed: true,
+            pull_strategy: "merge".into(), git_user_name: String::new(), git_user_email: String::new(), git_transport: "app-token".into(), github_client_id: String::new(), last_screen: "repositories".into(), nav_collapsed: true, disabled_modules: vec![],
         }
     }
 }

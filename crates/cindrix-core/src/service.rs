@@ -125,6 +125,7 @@ impl Service {
             "actions" | "releases" => self.actions_op(op, a, c),
             "fs" => self.fs_op(op, a, c),
             "proc" => self.proc_op(op, a, c),
+            "env" | "tasks" => self.dev_op(op, a, c),
             _ => Err(ApiError::invalid(format!("unknown operation '{op}'"))),
         }
     }

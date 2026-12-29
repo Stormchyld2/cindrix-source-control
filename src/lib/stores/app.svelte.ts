@@ -3,7 +3,7 @@ import { friendly, errKind } from '../errors';
 import { runtime } from '../host/runtime';
 import type { AppInfo, GithubStatus, MappingSummary, Preferences, RemoteRepoList, RepoStatus } from '../types';
 
-export type Screen = 'repositories' | 'files' | 'changes' | 'history' | 'branches' | 'actions' | 'releases' | 'settings';
+export type Screen = 'repositories' | 'files' | 'changes' | 'environment' | 'testing' | 'history' | 'branches' | 'actions' | 'releases' | 'settings';
 export interface Toast { id: number; kind: 'success' | 'error' | 'info' | 'warning'; title: string; hint?: string; screen?: string; scope?: string; count?: number }
 /** A kept record of every notification, so an error that was dismissed or timed out can still be read (Notification history). */
 export interface NoteRec { id: number; at: number; kind: Toast['kind']; title: string; hint?: string; code?: string; detail?: string; count: number }
@@ -145,6 +145,7 @@ class AppState {
     await Promise.all([this.refreshStatus(), this.refreshMappings()]);
   }
 
+  moduleOn(id: string) { return !(this.prefs?.disabled_modules ?? []).includes(id); }
   go(s: Screen) { this.screen = s; void api.app.updatePrefs({ last_screen: s }).catch(() => {}); }
 
   /** Recent notifications (newest first, max 100). Diagnostic text only: messages are already redacted by the engine. */
