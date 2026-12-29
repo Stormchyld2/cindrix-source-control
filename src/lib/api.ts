@@ -109,6 +109,15 @@ export const api = {
     downloadAsset: (repo: string, asset_id: number, dest_dir: string) => c<{ path: string }>('releases.download_asset', { repo, asset_id, dest_dir }),
     visibility: (repo: string) => c<{ private: boolean; full_name: string }>('releases.visibility', { repo }),
   },
+  proc: {
+    shells: () => c<{ shells: { id: string; label: string; path: string }[] }>('proc.shells', {}),
+    start: (repo: string, a: { shell?: string; command?: string; program?: string; args?: string[]; cwd?: string; label?: string; interactive?: boolean; modifies?: boolean; confirmed?: boolean; timeout_secs?: number }) => c<{ id: string }>('proc.start', { repo, ...a }),
+    poll: (id: string, since: number) => c<T.ProcPoll>('proc.poll', { id, since }),
+    write: (id: string, text: string) => c<{ ok: boolean }>('proc.write', { id, text }),
+    cancel: (id: string) => c<{ ok: boolean }>('proc.cancel', { id }),
+    list: (repo?: string) => c<{ processes: T.ProcInfo[] }>('proc.list', { repo }),
+    remove: (id?: string) => c<{ removed: number }>('proc.remove', { id }),
+  },
   fs: {
     list: (repo: string, dir: string) => c<{ entries: T.FsEntry[] }>('fs.list', { repo, dir }),
     read: (repo: string, path: string) => c<T.FsRead>('fs.read', { repo, path }),

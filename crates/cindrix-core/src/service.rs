@@ -27,6 +27,7 @@ pub struct Service {
     pub(crate) store: SettingsStore,
     pub(crate) settings_lock: Mutex<()>,
     pub(crate) ops: Mutex<HashMap<String, CancelToken>>,
+    pub(crate) procs: crate::process::ProcManager,
 }
 
 pub type Res = Result<Value, ApiError>;
@@ -42,8 +43,11 @@ pub fn askpass_response(prompt: &str) -> Option<String> {
 impl Service {
     pub fn new(cfg: ServiceConfig) -> Self {
         let store = SettingsStore::new(&cfg.data_dir);
-        Service { cfg, store, settings_lock: Mutex::new(()), ops: Mutex::new(HashMap::new()) }
+        Service { cfg, store, settings_lock: Mutex::new(()), ops: Mutex::new(HashMap::new()), procs: Default::default() }
     }
+
+    /// Stop every process this application started (called on exit).
+    pub fn shutdown(&self) { self.procs.kill_all(); }
 
     pub fn cancel(&self, op_id: &str) { if let Some(t) = self.ops.lock().unwrap().get(op_id) { t.cancel(); } }
 
@@ -120,6 +124,7 @@ impl Service {
             "repo" => self.repo_op(op, a, c),
             "actions" | "releases" => self.actions_op(op, a, c),
             "fs" => self.fs_op(op, a, c),
+            "proc" => self.proc_op(op, a, c),
             _ => Err(ApiError::invalid(format!("unknown operation '{op}'"))),
         }
     }

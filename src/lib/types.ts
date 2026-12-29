@@ -79,3 +79,6 @@ export type FsRead =
   | { too_large: true; size: number; mtime_ms: number; note: string; binary?: undefined };
 export interface FsSearchResult { files: { path: string; matches: { line: number; col: number; len: number; text: string }[] }[]; total: number; truncated: boolean }
 export interface RecoveredBuffer { repo: string; path: string; text: string; base_mtime_ms: number | null; saved_at: number }
+
+export interface ProcInfo { id: string; label: string; shell: string; command: string; cwd: string; repo: string | null; modifies: boolean; running: boolean; exit_code: number | null; cancelled: boolean; timed_out: boolean; elapsed_ms: number; started_at: string }
+export interface ProcPoll { chunks: { seq: number; stream: 'stdout' | 'stderr'; text: string; t_ms: number }[]; next: number; running: boolean; exited: boolean; exit_code: number | null; cancelled: boolean; timed_out: boolean; elapsed_ms: number; dropped: number }

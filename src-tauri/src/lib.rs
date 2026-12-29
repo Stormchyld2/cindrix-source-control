@@ -83,6 +83,10 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![sc_call, sc_cancel, sc_open_url, sc_reveal])
-        .run(tauri::generate_context!())
-        .expect("error while running Cindrix Source Control");
+        .build(tauri::generate_context!())
+        .expect("error while building Cindrix Source Control")
+        .run(|app, event| {
+            // Quitting the application ends any process it started (Terminal sessions, task runs); nothing is left running unseen.
+            if let tauri::RunEvent::Exit = event { use tauri::Manager; if let Some(st) = app.try_state::<AppState>() { st.service.shutdown(); } }
+        });
 }

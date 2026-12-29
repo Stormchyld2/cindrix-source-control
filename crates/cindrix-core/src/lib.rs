@@ -6,6 +6,8 @@ mod error;
 mod ops_actions;
 mod ops_app;
 mod ops_fs;
+mod ops_proc;
+pub mod process;
 mod ops_repo;
 mod service;
 mod summary;

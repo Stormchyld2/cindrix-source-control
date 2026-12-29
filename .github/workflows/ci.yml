@@ -92,6 +92,12 @@ jobs:
           E2E_ROOT: ${{ runner.temp }}/e2e-cp
           SC_DEVSERVER: ${{ github.workspace }}/target/debug/sc-devserver.exe
         run: node tests/e2e/commitpush.mjs
+      - name: Terminal, Output and Problems panels e2e (real PowerShell/cmd processes)
+        shell: bash
+        env:
+          E2E_ROOT: ${{ runner.temp }}/e2e-tools
+          SC_DEVSERVER: ${{ github.workspace }}/target/debug/sc-devserver.exe
+        run: node tests/e2e/tools.mjs
       - name: Live GitHub API verification (real REST, this repository, temporary draft release only)
         shell: bash
         env:

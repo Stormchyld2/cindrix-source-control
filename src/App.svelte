@@ -14,6 +14,7 @@
   import Repositories from './lib/screens/Repositories.svelte';
   import Changes from './lib/screens/Changes.svelte';
   import Files from './lib/screens/Files.svelte';
+  import ToolHost from './lib/tools/ToolHost.svelte';
   import { layout } from './lib/stores/layout.svelte';
   import { files as filesStore } from './lib/stores/files.svelte';
   import History from './lib/screens/History.svelte';
@@ -110,6 +111,7 @@
       {/if}
     {:else if app.screen === 'repositories'}<Repositories />
     {:else}<Settings />{/if}
+    <ToolHost />
   </main>
 </div>
 {#if notes}<NotificationsDialog onclose={() => (notes = false)} />{/if}
