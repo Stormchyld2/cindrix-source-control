@@ -24,3 +24,6 @@
 Thumbs.db
 .vscode/
 .idea/
+Cargo.lock.bak
+/artifacts/
+target-e2e

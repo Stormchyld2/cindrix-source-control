@@ -1,0 +1,77 @@
+// Drives a release-built Windows exe (portable mode) through WebView2's remote-debugging port. The binary is built from the
+// same commit and the same release profile as the shipped exe; only the window's additionalBrowserArgs differ (debug port),
+// because WebView2 ignores the environment-variable route when Tauri sets its own browser arguments.
+// Verifies: data folder created and writable at first launch, settings persist across real restarts,
+// existing user data is preserved, and an unusable data location stops startup instead of redirecting.
+import { createRequire } from 'node:module';
+import { spawn, execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const src = process.argv[2]; // built exe
+const work = path.resolve(process.argv[3] ?? 'artifacts/packaged-check');
+fs.rmSync(work, { recursive: true, force: true }); fs.mkdirSync(work, { recursive: true });
+const exe = path.join(work, 'CindrixSourceControl.exe'); fs.copyFileSync(src, exe);
+fs.writeFileSync(path.join(work, 'cindrix-portable.flag'), '');
+const data = path.join(work, 'CindrixData');
+const PORT = 9222; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const env = { ...process.env };
+let lastPid = 0;
+const launch = () => { const c = spawn(exe, [], { env, stdio: 'ignore', detached: false }); lastPid = c.pid; return c; };
+const kill = (p) => { try { execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {} };
+let attachedOnce = false;
+async function attach() {
+  let last = '';
+  for (let i = 0; i < 45; i++) {
+    if (i === 20) { try { console.log('   listening sockets:', execFileSync('cmd', ['/c', 'netstat -ano | findstr LISTENING | findstr 127.0.0.1'], { encoding: 'utf8' }).split('\n').slice(0, 25).join(' | ')); console.log('   processes:', execFileSync('cmd', ['/c', 'tasklist | findstr /i "cindrix msedgewebview2"'], { encoding: 'utf8' }).split('\n').slice(0, 8).join(' | ')); } catch (e) { console.log('   diag failed', e.message.split('\n')[0]); } }
+    if (i % 10 === 5) { try { const r = await fetch(`http://127.0.0.1:${PORT}/json/list`); console.log('   cdp targets:', (await r.text()).slice(0, 400)); } catch (e) { console.log('   cdp http not reachable:', String(e.cause?.code ?? e.message)); } }
+    try { const b = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`); const pg = b.contexts()[0]?.pages()[0]; if (pg) { console.log('   attached to', pg.url()); await pg.waitForSelector('.shell', { timeout: 20000 }); attachedOnce = true; return { b, pg }; } await b.close(); } catch (e) { last = String(e.message).split('\n')[0]; }
+    await sleep(1000);
+  }
+  throw new Error('could not attach to the packaged app UI: ' + last);
+}
+const results = []; const step = async (n, f) => { try { await f(); results.push(1); console.log('PASS', n); } catch (e) { results.push(0); console.log('FAIL', n, '-', e.message); } };
+const value = 'trunk-persist-test';
+
+let p1 = launch();
+await step('first launch: data folder created and writable', async () => {
+  const { b, pg } = await attach();
+  assert.ok(fs.statSync(data).isDirectory(), 'CindrixData missing');
+  const dim = await pg.evaluate(() => ({ iw: window.innerWidth, ih: window.innerHeight, aw: screen.availWidth, ah: screen.availHeight, collapsed: !!document.querySelector('nav.side.collapsed') }));
+  console.log('   window', JSON.stringify(dim)); assert.ok(dim.iw >= dim.aw - 24 && dim.ih >= dim.ah - 80, `window should open maximized: ${JSON.stringify(dim)}`); assert.ok(dim.collapsed, 'navigation starts collapsed');
+  const probe = path.join(data, 'probe.tmp'); fs.writeFileSync(probe, 'x'); fs.unlinkSync(probe);
+  await pg.click('nav.side [aria-label="Settings"]'); await pg.waitForSelector('#db');
+  await pg.fill('#db', value); await pg.press('#db', 'Tab'); await sleep(1500);
+  const s = fs.readFileSync(path.join(data, 'settings.json'), 'utf8'); assert.ok(s.includes(value), 'settings.json lacks the saved value');
+  await b.close();
+});
+kill(p1); await sleep(3000);
+fs.writeFileSync(path.join(data, 'user-keep.txt'), 'precious');
+
+let p2 = launch();
+await step('restart: setting persisted in UI and existing data untouched', async () => {
+  const { b, pg } = await attach();
+  const dim2 = await pg.evaluate(() => ({ iw: window.innerWidth, aw: screen.availWidth })); console.log('   window on second launch', JSON.stringify(dim2)); assert.ok(dim2.iw >= dim2.aw - 24, 'second launch is maximized too');
+  await pg.click('nav.side [aria-label="Settings"]'); await pg.waitForSelector('#db');
+  assert.equal(await pg.inputValue('#db'), value);
+  assert.equal(fs.readFileSync(path.join(data, 'user-keep.txt'), 'utf8'), 'precious');
+  assert.ok(fs.readFileSync(path.join(data, 'settings.json'), 'utf8').includes(value));
+  await b.close();
+});
+kill(p2); await sleep(3000);
+
+await step('unusable data location stops startup and is not redirected', async () => {
+  fs.rmSync(data, { recursive: true, force: true }); fs.writeFileSync(data, 'i am a file, not a folder');
+  const appdata = path.join(process.env.APPDATA ?? '', 'CindrixSourceControl'); const hadAppdata = fs.existsSync(appdata);
+  const p3 = launch(); await sleep(10000);
+  let up = false; try { const b = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`); up = !!b.contexts()[0]?.pages()[0]; await b.close(); } catch {}
+  kill(p3); await sleep(1000);
+  assert.ok(attachedOnce, 'positive control failed: the UI was never reachable, so this check proves nothing');
+  assert.equal(up, false, 'app UI must not start when its data folder is unusable');
+  assert.equal(fs.readFileSync(data, 'utf8'), 'i am a file, not a folder', 'existing path must be left alone');
+  assert.equal(fs.existsSync(appdata), hadAppdata, 'data must not be silently redirected to %APPDATA%');
+});
+console.log(`${results.filter(Boolean).length}/${results.length} packaged-app steps passed`);
+process.exit(results.every(Boolean) ? 0 : 1);

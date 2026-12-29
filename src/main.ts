@@ -1,0 +1,21 @@
+import { mount } from 'svelte';
+import './lib/styles/tokens.css';
+import './lib/styles/base.css';
+import App from './App.svelte';
+import { setRuntime } from './lib/host/runtime';
+import { createHttpRuntime } from './lib/host/http';
+
+async function start() {
+  const q = new URLSearchParams(location.search);
+  if ('__TAURI_INTERNALS__' in window) {
+    const { createTauriRuntime } = await import('./lib/host/tauri');
+    setRuntime(createTauriRuntime());
+  } else if (q.get('bridge')) {
+    setRuntime(createHttpRuntime(q.get('bridge')!, q.get('token') ?? 'dev'));
+  } else {
+    document.body.innerHTML = '<p style="padding:24px;font:16px sans-serif;color:#ddd">Cindrix Source Control must run inside its desktop shell (or with ?bridge=… for development).</p>';
+    return;
+  }
+  mount(App, { target: document.getElementById('app')! });
+}
+void start();

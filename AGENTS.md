@@ -11,3 +11,8 @@
 - Keep source and packages reusable; Codex will expose Source Control as a dedicated top-level tab with Repositories, Changes, History, Branches, Actions and Releases.
 - Owner-approved repository visibility (2026-12-26): maintain the repository as **public during development** for GitHub Actions allowances; after final native verification and owner acceptance, Jay will make it **private**. This supersedes the previous private-before-implementation restriction. Do not change repository visibility without owner action; never commit secrets or confidential data.
 - Prefer verified, scoped commits. Report exact SHAs, test evidence, missing functionality and limitations. Avoid creating redundant governance packages.
+
+## Owner-approved expansion (2026-12-28)
+- Read `docs/INTEGRATED-DEVELOPMENT-SPECIFICATION.md` in full alongside the original specification. Its explicitly approved editor, terminal, task execution and plugin scope supersedes the earlier general IDE exclusion only within the stated boundaries. Explicit trusted development execution is permitted; automatic untrusted execution remains prohibited.
+- Complete existing owner acceptance testing before expansion implementation. Retain current development branch and unmerged PR; no changes to repository visibility or other repositories without owner authorization.
+- Maximum practical Code - OSS and mature donor reuse, subject to licensing, filesystem-first, no SQL/SQLite, existing stack and security verification. Full extension compatibility remains unverified; no fundamental stack change without owner approval.
