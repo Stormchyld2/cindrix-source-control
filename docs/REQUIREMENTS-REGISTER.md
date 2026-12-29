@@ -60,3 +60,21 @@ Owner commit `2f4c8a3` (AGENTS.md, AMF protocol) was merged without change.
 ## Defects found and fixed by the new automated tests (for the record)
 
 Effect loop in the explorer (`await` inside an object assignment read tracked state); reactive-state mutation inside a getter; Monaco worker imports blocked by the package export map; sequence progress not re-rendering (mutating a plain object instead of the reactive one); Windows-only test assumption (`cmd` treats `&` as a command separator); PowerShell `cd` printing nothing. Each has a test that would catch a regression.
+
+## AMF protocol evidence (AGENTS.md, owner activation 2026-12-29)
+
+- **Governing files consulted:** this repository's `AGENTS.md` (including the AMF section from owner commit `2f4c8a3`), the integrated development specification, and the owner's directive and amendment.
+- **AMF material:** read from a **copy** placed by the coordinator session in the project files folder (taken from the AMF repository's main branch; the exact commit id was not captured, so the revision is unknown). This session has no direct access to the AMF repository. SHA-256 (first 16 hex digits) of the copies read:
+
+| File | SHA-256 prefix |
+|---|---|
+| AGENTS.md | `520fdb1cb0bb655f` |
+| AMF.md | `fde2c8a0bb406edb` |
+| AMF-REGISTER.json | `aea0ed57ab7c7f87` |
+| corrections/BCR-0001.json | `93ec47b64b573408` |
+| corrections/BCR-0002.json | `ed5e7967c6daeeb3` |
+| corrections/BCR-0003.json | `87451e5ec13fcc17` |
+| corrections/BCR-0004.json | `89ec767092f830bd` |
+
+- **Applied:** prospective scans before each package; verification against tests before reporting; no unauthorized restrictions (BCR-0001: repository visibility untouched and documented as owner-controlled); governing files read before edits (BCR-0002); completion claims backed by a per-package coverage table with gaps listed (BCR-0003, this register); required sections kept in full rather than condensed (BCR-0004).
+- **Not established:** whether the copy equals the repository's current main; the correction register's effectiveness (all records are "unverified"). No correction record was added or changed because no new consequential mistake was identified by the owner or by this review.
