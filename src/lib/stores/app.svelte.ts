@@ -4,7 +4,10 @@ import { runtime } from '../host/runtime';
 import type { AppInfo, GithubStatus, MappingSummary, Preferences, RemoteRepoList, RepoStatus } from '../types';
 
 export type Screen = 'repositories' | 'changes' | 'history' | 'branches' | 'actions' | 'releases' | 'settings';
-export interface Toast { id: number; kind: 'success' | 'error' | 'info' | 'warning'; title: string; hint?: string; screen?: string }
+export interface Toast { id: number; kind: 'success' | 'error' | 'info' | 'warning'; title: string; hint?: string; screen?: string; scope?: string; count?: number }
+/** A kept record of every notification, so an error that was dismissed or timed out can still be read (Notification history). */
+export interface NoteRec { id: number; at: number; kind: Toast['kind']; title: string; hint?: string; code?: string; detail?: string; count: number }
+const TRANSIENT = new Set(['offline', 'network', 'rate_limited', 'timeout', 'cancelled']);
 export interface BusyOp { id: string; label: string; cancellable: boolean }
 
 let seq = 1;
@@ -81,7 +84,8 @@ class AppState {
       this.gitMissing = !!r.git_missing;
       if (this.activeId === null && this.prefs?.restore_last_workspace !== false) this.activeId = r.active;
       if (this.activeId && !r.mappings.some((m) => m.id === this.activeId)) this.activeId = null;
-    } catch (e) { this.fail(e); }
+      this.clearScope('mappings');
+    } catch (e) { this.fail(e, 'mappings'); }
   }
 
   /** Switch the active repository. The host may veto (unsaved edits) so work is never silently discarded. */
@@ -127,7 +131,7 @@ class AppState {
           if (id !== this.activeId) return;
           if (this.dirty) continue; // something changed while reading: this answer may be stale, read again
           again = false;
-          if (err) { this.statusError = friendly(err).title; this.status = null; } else { this.status = s; this.statusError = null; this.lastRefresh = Date.now(); }
+          if (err) { this.statusError = friendly(err).title; this.status = null; } else { this.status = s; this.statusError = null; this.lastRefresh = Date.now(); this.clearScope('status'); }
         }
       } finally { if (this.inFlight === id) this.inFlight = null; this.flight = null; }
     };
@@ -141,13 +145,34 @@ class AppState {
 
   go(s: Screen) { this.screen = s; void api.app.updatePrefs({ last_screen: s }).catch(() => {}); }
 
-  toast(kind: Toast['kind'], title: string, hint?: string, screen?: string) {
-    const t = { id: seq++, kind, title, hint, screen };
+  /** Recent notifications (newest first, max 100). Diagnostic text only: messages are already redacted by the engine. */
+  history = $state<NoteRec[]>([]);
+  unreadErrors = $state(0);
+  private timers = new Map<number, ReturnType<typeof setTimeout>>();
+
+  /** Show a notification. Repeats of the same message replace the visible one (with a count) instead of stacking.
+   *  Success/info/warning and transient errors (offline, network, rate limit) disappear by themselves; other errors stay until
+   *  dismissed. Every notification is also kept in the history, which is how a dismissed or expired error is recovered. */
+  toast(kind: Toast['kind'], title: string, hint?: string, screen?: string, o: { scope?: string; code?: string; detail?: string } = {}) {
+    const dup = this.toasts.find((t) => t.kind === kind && t.title === title);
+    if (dup) this.dismiss(dup.id);
+    const t: Toast = { id: seq++, kind, title, hint, screen, scope: o.scope, count: (dup?.count ?? 0) + 1 };
     this.toasts = [...this.toasts.slice(-3), t];
-    if (kind !== 'error') setTimeout(() => this.dismiss(t.id), 6000);
+    const h = this.history.find((x) => x.kind === kind && x.title === title && Date.now() - x.at < 60_000);
+    if (h) { h.count++; h.at = Date.now(); this.history = [h, ...this.history.filter((x) => x !== h)]; }
+    else this.history = [{ id: t.id, at: Date.now(), kind, title, hint, code: o.code, detail: o.detail, count: 1 }, ...this.history].slice(0, 100);
+    if (kind === 'error' || kind === 'warning') this.unreadErrors++;
+    const ms = kind === 'error' ? (o.code && TRANSIENT.has(o.code) ? 10_000 : 0) : kind === 'warning' ? 12_000 : 6_000;
+    if (ms) this.timers.set(t.id, setTimeout(() => this.dismiss(t.id), ms));
   }
-  dismiss(id: number) { this.toasts = this.toasts.filter((t) => t.id !== id); }
-  fail(e: unknown) { const f = friendly(e); this.toast('error', f.title, f.hint, f.screen); return f; }
+  dismiss(id: number) { const tm = this.timers.get(id); if (tm) clearTimeout(tm); this.timers.delete(id); this.toasts = this.toasts.filter((t) => t.id !== id); }
+  /** Remove notifications that described a condition that has since been resolved (e.g. a status error after a good refresh). */
+  clearScope(scope: string) { for (const t of this.toasts.filter((x) => x.scope === scope)) this.dismiss(t.id); }
+  clearHistory() { this.history = []; this.unreadErrors = 0; }
+  fail(e: unknown, scope?: string) {
+    const f = friendly(e); const code = errKind(e); const detail = (e && typeof e === 'object' && 'message' in e ? String((e as { message?: unknown }).message ?? '') : String(e));
+    this.toast('error', f.title, f.hint, f.screen, { scope, code, detail }); return f;
+  }
 
   /** Run an operation with visible progress, optional cancellation, and truthful success/failure reporting. */
   async run<T>(label: string, fn: (opId: string) => Promise<T>, o: { cancellable?: boolean; success?: string | ((r: T) => string); refresh?: boolean } = {}): Promise<T | undefined> {

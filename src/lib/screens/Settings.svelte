@@ -20,7 +20,9 @@
   const applyScale = () => { document.documentElement.style.zoom = String((app.prefs?.interface_scale ?? 100) / 100); };
   $effect(() => { app.prefs?.interface_scale; applyScale(); });
 
-  let token = $state(''); let connecting = $state(false); let showConnect = $state(false); let discon = $state(false);
+  let token = $state(''); let tokenType = $state<'fine' | 'classic'>('fine');
+  const tokenUrl = $derived(tokenType === 'fine' ? 'https://github.com/settings/personal-access-tokens/new' : 'https://github.com/settings/tokens/new?scopes=repo,workflow&description=Cindrix%20Source%20Control');
+  const looksLike = $derived(token.startsWith('github_pat_') ? 'fine' : /^gh[pous]_/.test(token) ? 'classic' : null); let connecting = $state(false); let showConnect = $state(false); let discon = $state(false);
   let gitPath = $state(''); let uName = $state(''); let uEmail = $state(''); let testMsg = $state<{ ok: boolean; text: string } | null>(null);
   let addDlg = $state(false); let edit = $state<MappingSummary | null>(null); let eName = $state(''); let rem = $state<MappingSummary | null>(null); let rm = $state<MappingSummary | null>(null); let mapSel = $state<string | null>(null);
   $effect(() => { if (p) { gitPath = p.git_path ?? ''; uName = p.git_user_name; uEmail = p.git_user_email; } });
@@ -93,10 +95,23 @@
       {#each app.gh.identity?.notes ?? [] as n}<div class="banner warn" style="font-size:13px"><TriangleAlert size={16} /> {n}</div>{/each}
     {/if}
     {#if showConnect || app.gh?.state === 'disconnected' || app.gh?.state === 'expired' || app.gh?.state === 'credential_missing' || (!app.gh?.account && !app.gh?.credential_present)}
-      <div class="col"><label class="label" for="tk">Personal access token</label>
-        <input id="tk" class="field mono" type="password" bind:value={token} placeholder="ghp_… or github_pat_…" autocomplete="off" spellcheck="false" />
-        <div class="faint" style="font-size:13px">Needs <span class="kbd">repo</span> and <span class="kbd">workflow</span> (classic) or Contents, Actions and Administration (fine-grained). It is verified with GitHub, then stored only in {app.info?.credential_backend}. It is never written to settings, logs or command lines.</div>
-        <div class="row"><button class="btn primary" disabled={!token.trim() || connecting} onclick={connect}>Connect</button><button class="btn" onclick={() => runtime().host.openUrl('https://github.com/settings/tokens/new?scopes=repo,workflow&description=Cindrix%20Source%20Control')}>Create a token on GitHub <ExternalLink size={13} /></button>{#if showConnect}<button class="btn ghost" onclick={() => { showConnect = false; token = ''; }}>Cancel</button>{/if}</div></div>
+      <div class="col">
+        <label class="label" for="tt">Token type</label>
+        <select id="tt" class="field" style="width:320px" bind:value={tokenType}><option value="fine">Fine-grained token (recommended)</option><option value="classic">Classic token</option></select>
+        {#if tokenType === 'fine'}
+          <div class="faint guide" style="font-size:13px">
+            <b>Fine-grained tokens</b> are limited to the repositories you choose. On GitHub's page: pick the <b>Resource owner</b> (your account or organization), set <b>Repository access</b> (only the repositories you want to manage, or all), then under <b>Repository permissions</b> set:
+            <ul><li><span class="kbd">Contents</span>: Read and write (clone, fetch, push, releases, tags)</li><li><span class="kbd">Metadata</span>: Read (added automatically)</li><li><span class="kbd">Actions</span>: Read and write (view runs, logs, artifacts and start workflows)</li><li><span class="kbd">Workflows</span>: Read and write (only if you push changes to workflow files)</li><li><span class="kbd">Administration</span>: Read and write (only for creating repositories or changing visibility)</li></ul>
+            An organization may require an owner to approve the token. Private repositories must be included in the repository access list.
+          </div>
+        {:else}
+          <div class="faint guide" style="font-size:13px"><b>Classic tokens</b> reach every repository your account can. Tick <span class="kbd">repo</span> (private repositories, releases, tags) and <span class="kbd">workflow</span> (Actions workflows). For organizations that use SAML single sign-on, authorize the token for that organization after creating it. The classic page opens with these scopes already selected.</div>
+        {/if}
+        <label class="label" for="tk">Paste the token here</label>
+        <input id="tk" class="field mono" type="password" bind:value={token} placeholder={tokenType === 'fine' ? 'github_pat_…' : 'ghp_…'} autocomplete="off" spellcheck="false" />
+        {#if looksLike && looksLike !== tokenType}<div class="warn" style="font-size:13px">This looks like a {looksLike === 'fine' ? 'fine-grained' : 'classic'} token, not a {tokenType === 'fine' ? 'fine-grained' : 'classic'} one. You can still connect; the token type is detected automatically.</div>{/if}
+        <div class="faint" style="font-size:13px">The token is verified with GitHub, then stored only in {app.info?.credential_backend}. It is never written to settings, logs or command lines.</div>
+        <div class="row"><button class="btn primary" disabled={!token.trim() || connecting} onclick={connect}>Connect</button><button class="btn" onclick={() => runtime().host.openUrl(tokenUrl)}>Create a {tokenType === 'fine' ? 'fine-grained' : 'classic'} token on GitHub <ExternalLink size={13} /></button>{#if showConnect}<button class="btn ghost" onclick={() => { showConnect = false; token = ''; }}>Cancel</button>{/if}</div></div>
     {/if}
     <div class="kv" style="margin-top:10px"><span class="muted">GitHub API</span><span>{#if app.gh?.state === 'connected' || app.gh?.state === 'rate_limited'}Live: connected{#if app.gh.checked_at} (checked {fullTs(app.gh.checked_at)}){/if}{:else}{app.gh?.state?.replace('_', ' ') ?? 'unknown'}{/if}</span>
       <span class="muted">Repository list</span><span>{#if app.remoteList?.source === 'live' && !app.remoteList.stale}Live ({app.remoteList.repos.length} repositories){:else if app.remoteList?.fetched_at}Saved copy from {fullTs(app.remoteList.fetched_at)} (not live){:else}Not loaded{/if}</span>

@@ -1,7 +1,8 @@
 <script lang="ts">
   import Github from './lib/components/Github.svelte';
   import { onMount } from 'svelte';
-  import { Layers, FolderGit2, GitCompare, History as HistoryIcon, GitBranch, Workflow, Package, Settings as Cog, Minus, Square, X, ChevronDown, Folder, TriangleAlert, WifiOff, PanelLeftOpen, PanelLeftClose } from '@lucide/svelte';
+  import { Layers, FolderGit2, GitCompare, History as HistoryIcon, GitBranch, Workflow, Package, Settings as Cog, Minus, Square, X, ChevronDown, Folder, TriangleAlert, WifiOff, PanelLeftOpen, PanelLeftClose, Bell } from '@lucide/svelte';
+  import NotificationsDialog from './lib/components/NotificationsDialog.svelte';
   import SwitchWorkspaceDialog from './lib/components/SwitchWorkspaceDialog.svelte';
   import logoUrl from './assets/cindrix-logo.png';
   import { app, type Screen } from './lib/stores/app.svelte';
@@ -24,7 +25,7 @@
   ];
   /** Collapsed (icon-only) is the first-launch default; the user's choice is saved in preferences. */
   const collapsed = $derived(app.prefs?.nav_collapsed ?? true);
-  let switching = $state(false);
+  let switching = $state(false); let notes = $state(false);
   const toggleNav = () => void app.setPref({ nav_collapsed: !collapsed });
   const needsRepo = (s: Screen) => ['changes', 'history', 'branches', 'actions', 'releases'].includes(s);
   const win = runtime().host.window;
@@ -55,6 +56,7 @@
     <button class="stat linkish" onclick={() => app.go('settings')} aria-label="GitHub connection status">
       <Github size={22} /> <span>GitHub: <b class:ok={ghState === 'connected' || ghState === 'rate_limited'} class:warn={ghState === 'offline' || ghState === 'expired' || ghState === 'credential_missing' || ghState === 'permission_limited' || ghState === 'credential_error'} class:muted={ghState === 'disconnected'}>{ghLabel}</b>{#if app.gh?.account && ghState !== 'disconnected'} <span class="muted">({app.gh.account.login})</span>{/if}</span>
     </button>
+    <button class="stat linkish bell" aria-label="Notification history{app.unreadErrors ? `, ${app.unreadErrors} new problems` : ''}" title="Notification history" onclick={() => (notes = true)}><Bell size={20} />{#if app.unreadErrors > 0}<span class="badge count">{app.unreadErrors}</span>{/if}</button>
     {#if !app.online}<span class="badge warn"><WifiOff size={12} /> Offline</span>{/if}
     {#if win}
       <div class="wc">
@@ -105,6 +107,7 @@
     {:else}<Settings />{/if}
   </main>
 </div>
+{#if notes}<NotificationsDialog onclose={() => (notes = false)} />{/if}
 {#if switching}<SwitchWorkspaceDialog onclose={() => (switching = false)} />{/if}
 <Toasts /><BusyBar />
 

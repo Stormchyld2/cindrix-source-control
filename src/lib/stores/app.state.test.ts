@@ -31,3 +31,28 @@ describe('status freshness (directive 3.5)', () => {
     expect(app.mappings.map((m) => m.id)).toEqual(['new']);
   });
 });
+
+describe('notifications (directive 3.10)', () => {
+  it('auto-dismisses transient messages, keeps important errors until dismissed, and records everything in history', async () => {
+    vi.useFakeTimers();
+    const { app } = await import('./app.svelte');
+    app.toasts = []; app.clearHistory();
+    app.fail({ kind: 'offline', message: 'no route' });
+    app.fail({ kind: 'push_rejected', message: 'rejected' });
+    app.toast('success', 'Done');
+    expect(app.toasts.length).toBe(3);
+    vi.advanceTimersByTime(11_000);
+    expect(app.toasts.map((t) => t.title)).toEqual(['Push rejected: the remote has newer work (non-fast-forward)']); // transient + success gone, important error stays
+    const id = app.toasts[0].id; app.dismiss(id);
+    expect(app.toasts.length).toBe(0);
+    expect(app.history.some((h) => h.code === 'push_rejected' && h.detail === 'rejected')).toBe(true); // recoverable after dismissal
+    vi.useRealTimers();
+  });
+  it('replaces repeats instead of stacking and clears messages about a resolved condition', async () => {
+    const { app } = await import('./app.svelte');
+    app.toasts = []; app.clearHistory();
+    for (let i = 0; i < 4; i++) app.fail({ kind: 'push_rejected', message: 'x' }, 'status');
+    expect(app.toasts.length).toBe(1); expect(app.toasts[0].count).toBe(4); expect(app.history[0].count).toBe(4);
+    app.clearScope('status'); expect(app.toasts.length).toBe(0);
+  });
+});

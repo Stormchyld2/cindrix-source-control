@@ -69,4 +69,13 @@ await step('13 the chosen configuration survives a restart (reload of the app)',
   await page.reload(); await page.waitForTimeout(1500);
   assert.ok((await width()) <= 60, 'collapsed after reload');
 });
+await step('UI-01 token type selector opens the matching GitHub page and shows matching guidance', async () => {
+  await nav.getByRole('button', { name: 'Settings', exact: true }).click(); await page.waitForSelector('#tt');
+  assert.match(await page.locator('.guide').innerText(), /Contents[\s\S]*Read and write/); assert.equal(await page.inputValue('#tt'), 'fine');
+  const open = async () => { await page.evaluate(() => { window.__SC_OPENED__ = []; }); await page.getByRole('button', { name: /token on GitHub/ }).click(); return (await page.evaluate(() => window.__SC_OPENED__))[0]; };
+  assert.equal(await open(), 'https://github.com/settings/personal-access-tokens/new');
+  await page.selectOption('#tt', 'classic'); assert.match(await page.locator('.guide').innerText(), /repo[\s\S]*workflow/);
+  assert.match(await open(), /^https:\/\/github\.com\/settings\/tokens\/new\?scopes=repo,workflow/);
+  assert.equal(await page.locator('#tk').getAttribute('type'), 'password');
+});
 console.log('console errors:', errors); await browser.close(); s.stop(); process.exit(failed ? 1 : 0);
