@@ -41,6 +41,7 @@
   const mappedCount = $derived(app.mappings.length);
   const totalCount = $derived(new Set([...app.mappings.map((m) => (m.remote_full_name ?? m.display_name).toLowerCase()), ...(app.remoteList?.repos.map((r) => r.full_name.toLowerCase()) ?? [])]).size);
   const behind = $derived(app.mappings.filter((m) => (m.behind ?? 0) > 0).length);
+  const unknown = $derived(app.mappings.filter((m) => !m.exists || !m.is_repo).length);
   const ahead = $derived(app.mappings.filter((m) => (m.ahead ?? 0) > 0).length);
 
   async function refresh() {
@@ -89,7 +90,7 @@
     <div class="st"><Layers size={34} class="si" /><div><b>Git</b><div class="row">{#if app.info?.git.installed}<span class="dot ok"></span> v{app.info.git.version} (Installed){:else}<span class="dot danger"></span> Not installed{/if}</div></div></div>
     <div class="st"><Github size={34} /><div><b>GitHub</b><div class="row">{#if app.gh?.state === 'connected' || app.gh?.state === 'rate_limited'}<span class="dot ok"></span> Connected ({app.gh.account?.login}){:else if app.gh?.state === 'offline'}<span class="dot warn"></span> Offline{:else if app.gh?.state === 'expired'}<span class="dot warn"></span> Sign-in expired{:else}<span class="dot"></span> Not connected{/if}</div></div></div>
     <div class="st"><Layers size={34} class="si" /><div><b>Repositories</b><div class="row">{mappedCount} Local Mapped <span class="badge">{totalCount} Total</span></div></div></div>
-    <div class="st"><RefreshCw size={34} class="si" /><div><b>Sync Status</b><div class="row">{#if behind + ahead === 0}<span class="dot ok"></span> All local repositories match their last fetch{:else}<span class="dot warn"></span> {ahead} ahead, {behind} behind{/if}</div></div></div>
+    <div class="st"><RefreshCw size={34} class="si" /><div><b>Sync Status</b><div class="row">{#if mappedCount === 0}<span class="dot"></span> No repositories configured{:else if unknown > 0 && behind + ahead === 0}<span class="dot warn"></span> {unknown} of {mappedCount} not checked (missing folder or not a Git repository){:else if behind + ahead === 0}<span class="dot ok"></span> {mappedCount === 1 ? 'The repository matches' : 'All repositories match'} the last fetch{:else}<span class="dot warn"></span> {ahead} ahead, {behind} behind{/if}</div></div></div>
   </section>
 
   <div class="filters">

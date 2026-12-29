@@ -71,9 +71,12 @@ class AppState {
     else this.toast('warning', g.message ?? 'GitHub could not be checked.', g.state === 'offline' ? 'Your saved token is kept. Local work is unaffected.' : 'Open Settings > GitHub to fix this.', g.state === 'offline' ? undefined : 'settings');
   }
 
+  private mapSeq = 0;
   async refreshMappings() {
+    const my = ++this.mapSeq;
     try {
       const r = await api.mapping.list();
+      if (my !== this.mapSeq) return; // a newer request is (or was) in flight: never apply an older answer
       this.mappings = r.mappings;
       this.gitMissing = !!r.git_missing;
       if (this.activeId === null && this.prefs?.restore_last_workspace !== false) this.activeId = r.active;
@@ -103,20 +106,34 @@ class AppState {
     await this.refreshStatus();
   }
 
-  async refreshStatus() {
+  /** Status refresh with "never show a result older than the last change" semantics.
+   *  Root cause of the stale status after local commits: an automatic refresh that was already in flight when a commit
+   *  finished made the post-commit refresh return immediately, and then the older (pre-commit) answer overwrote the view.
+   *  Now a request that arrives while one is in flight marks the data dirty and waits; the loop re-reads until a read
+   *  started after the last request completes, and only that newest result is applied. */
+  private flight: Promise<void> | null = null; private dirty = false;
+  refreshStatus(): Promise<void> {
     const id = this.activeId;
-    if (!id) { this.status = null; return; }
-    if (this.inFlight === id) return;
+    if (!id) { this.status = null; return Promise.resolve(); }
+    if (this.flight && this.inFlight === id) { this.dirty = true; return this.flight; }
     this.inFlight = id;
-    try {
-      const s = await api.repo.status(id);
-      if (id !== this.activeId) return;
-      this.status = s; this.statusError = null; this.lastRefresh = Date.now();
-    } catch (e) { this.statusError = friendly(e).title; this.status = null; }
-    finally { if (this.inFlight === id) this.inFlight = null; }
+    const run = async () => {
+      try {
+        let again = true;
+        while (again) {
+          this.dirty = false;
+          let s: RepoStatus | null = null; let err: unknown = null;
+          try { s = await api.repo.status(id); } catch (e) { err = e; }
+          if (id !== this.activeId) return;
+          if (this.dirty) continue; // something changed while reading: this answer may be stale, read again
+          again = false;
+          if (err) { this.statusError = friendly(err).title; this.status = null; } else { this.status = s; this.statusError = null; this.lastRefresh = Date.now(); }
+        }
+      } finally { if (this.inFlight === id) this.inFlight = null; this.flight = null; }
+    };
+    this.flight = run(); return this.flight;
   }
 
-  /** Reload everything dependent on repository content. */
   async changed() {
     this.rev++;
     await Promise.all([this.refreshStatus(), this.refreshMappings()]);
