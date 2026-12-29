@@ -9,6 +9,7 @@
   import Avatar from '../components/Avatar.svelte';
   import CloneDialog from '../components/CloneDialog.svelte';
   import CreateRepoDialog from '../components/CreateRepoDialog.svelte';
+  import VisibilityDialog from '../components/VisibilityDialog.svelte';
   import ConnectFolderDialog from '../components/ConnectFolderDialog.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import type { MappingSummary, RemoteRepo } from '../types';
@@ -18,7 +19,7 @@
   let sort = $state<'activity' | 'name'>('activity'); let view = $state<'list' | 'grid'>(app.prefs?.default_repo_view ?? 'list');
   let selected = $state<string | null>(null);
   let dlg = $state<null | 'clone' | 'create' | 'connect'>(null); let cloneRepo = $state<RemoteRepo | null>(null);
-  let removing = $state<MappingSummary | null>(null);
+  let removing = $state<MappingSummary | null>(null); let visTarget = $state<{ owner: string; name: string } | null>(null);
   let refreshing = $state(false);
 
   const items = $derived.by<RowItem[]>(() => {
@@ -78,7 +79,7 @@
     <div class="grow"><h1>Repositories</h1><div class="muted">Manage your local and remote repositories</div></div>
     <div class="btn-split">
       <button class="btn primary wide" onclick={() => (dlg = 'create')}><Plus size={18} /> Create Repository</button>
-      <Menu items={[{ label: 'New GitHub repository (private by default)…', onclick: () => (dlg = 'create') }, { label: 'Initialize a local repository…', onclick: () => (dlg = 'connect') }]} label="Create options">
+      <Menu items={[{ label: 'Create repository… (local, GitHub, both or from a template)', onclick: () => (dlg = 'create') }, { label: 'Initialize a local repository…', onclick: () => (dlg = 'connect') }]} label="Create options">
         {#snippet trigger()}<span class="btn primary wide" style="width:34px;padding:0;border-top-left-radius:0;border-bottom-left-radius:0;border-left-color:#ffffff40"><ChevronDown size={16} /></span>{/snippet}
       </Menu>
     </div>
@@ -135,9 +136,10 @@
           <Menu items={m ? [
             { label: 'Open in Changes', onclick: () => open(m) }, { label: 'Make active workspace', onclick: () => app.setActive(m.id) },
             { label: 'Fetch', onclick: async () => { if (await app.setActive(m.id)) app.run('Fetching', (o) => api.repo.fetch(m.id, o), { cancellable: true, success: 'Fetched.' }); } },
+            { label: 'Change visibility…', disabled: !(m.github || m.remote_full_name), onclick: () => { const [o, n] = (m.remote_full_name ?? `${m.github?.owner}/${m.github?.name}`).split('/'); visTarget = { owner: o, name: n }; } },
             { label: 'Auto-open on startup', hint: m.auto_open ? 'on' : 'off', onclick: () => app.run('Saving', () => api.mapping.update(m.id, { auto_open: !m.auto_open })) },
             { label: '', divider: true, onclick: () => {} }, { label: 'Forget this mapping…', danger: true, onclick: () => (removing = m) }] : [
-            { label: 'Clone to this computer…', onclick: () => { cloneRepo = i.remote; dlg = 'clone'; } }, { label: 'Open on GitHub', onclick: () => gh(i.remote!.html_url) }]}>
+            { label: 'Clone to this computer…', onclick: () => { cloneRepo = i.remote; dlg = 'clone'; } }, { label: 'Change visibility…', onclick: () => (visTarget = { owner: i.remote!.owner, name: i.remote!.name }) }, { label: 'Open on GitHub', onclick: () => gh(i.remote!.html_url) }]}>
             {#snippet trigger()}<span class="btn icon"><Ellipsis size={18} /></span>{/snippet}
           </Menu>
         </div>
@@ -167,6 +169,7 @@
 </div>
 
 {#if dlg === 'clone'}<CloneDialog repo={cloneRepo} onclose={() => (dlg = null)} />{/if}
+{#if visTarget}<VisibilityDialog owner={visTarget.owner} name={visTarget.name} onclose={() => (visTarget = null)} />{/if}
 {#if dlg === 'create'}<CreateRepoDialog onclose={() => (dlg = null)} />{/if}
 {#if dlg === 'connect'}<ConnectFolderDialog onclose={() => (dlg = null)} />{/if}
 {#if removing}

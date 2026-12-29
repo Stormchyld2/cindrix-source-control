@@ -12,7 +12,7 @@ fn strategy(a: &Args, default: &str) -> PullStrategy {
 
 impl Service {
     pub(crate) fn repo_op(&self, op: &str, a: &Args, c: CancelToken) -> Res {
-        let network = matches!(op, "repo.fetch" | "repo.pull" | "repo.push" | "repo.sync" | "repo.push_tag" | "repo.remote_tags" | "repo.tag_states" | "repo.fetch_tag" | "repo.delete_remote_tag" | "repo.remote_branches");
+        let network = matches!(op, "repo.fetch" | "repo.pull" | "repo.push" | "repo.sync" | "repo.push_tag" | "repo.remote_tags" | "repo.rename_branch_remote" | "repo.tag_states" | "repo.fetch_tag" | "repo.delete_remote_tag" | "repo.remote_branches");
         let r = self.open_repo(a, c, network)?;
         let (prefs, _) = { let (s, w) = self.settings()?; (s.preferences, w) };
         match op {
@@ -76,6 +76,22 @@ impl Service {
             "repo.set_remote_url" => { r.set_remote_url(&a.s("name")?, &a.s("url")?, a.b("confirmed"))?; Ok(json!({ "ok": true })) }
             "repo.tags" => j(r.tags()?),
             "repo.remote_tags" => j(r.remote_tags(&a.os("remote").unwrap_or_else(|| "origin".into()))?),
+            "repo.rename_branch" => j(r.rename_branch(&a.s("old")?, &a.s("new")?)?),
+            "repo.rename_branch_remote" => {
+                // Separate, explicitly authorized remote step. The caller renames locally first; this renames on GitHub, then
+                // fetches and re-points the local upstream. A failure leaves the (already renamed) local branch intact.
+                if !a.b("confirmed") { return Err(ApiError::new("confirmation_required", "Renaming a branch on GitHub needs explicit confirmation.")); }
+                let (old, new) = (a.s("old")?, a.s("new")?);
+                let url = r.remotes()?.into_iter().find(|x| x.name == "origin").map(|x| x.fetch_url);
+                let (o, n) = url.as_deref().and_then(crate::summary::parse_github_slug).ok_or_else(|| ApiError::new("no_github_remote", "This repository has no GitHub origin."))?;
+                let gh = self.gh()?;
+                let got = gh.rename_branch(&o, &n, &old, &new)?;
+                let fetched = r.fetch(Some("origin"), true);
+                let mut note = format!("Renamed {old} to {got} on GitHub.");
+                if fetched.is_ok() && r.set_upstream(&new, &format!("origin/{got}")).is_ok() { note.push_str(" The local branch now tracks the renamed remote branch."); }
+                else { note.push_str(" The remote was renamed but the local tracking link could not be updated automatically; run Fetch, then set the upstream in Branches."); }
+                Ok(json!({ "remote_name": got, "note": note }))
+            }
             "repo.tag_states" => { let rt = r.remote_tag_refs(&a.os("remote").unwrap_or_else(|| "origin".into()))?; j(r.tag_states(&rt)?) }
             "repo.remote_branches" => j(r.remote_branch_refs(&a.os("remote").unwrap_or_else(|| "origin".into()))?),
             "repo.fetch_tag" => Ok(json!({ "output": r.fetch_tag(&a.os("remote").unwrap_or_else(|| "origin".into()), &a.s("name")?)? })),

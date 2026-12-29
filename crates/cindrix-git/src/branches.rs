@@ -86,6 +86,28 @@ impl Repo {
         self.write(&["branch", if force { "-D" } else { "-d" }, name]).map(|_| ())
     }
 
+    /// Rename a LOCAL branch only. Never overwrites an existing branch, never touches the working tree or other branches, and keeps
+    /// local commits and uncommitted work as they are. The remote is not changed.
+    pub fn rename_branch(&self, old: &str, new: &str) -> Result<RenameOutcome> {
+        validate_ref_name(old)?; validate_ref_name(new)?;
+        if old == new { return Err(GitError::Invalid("the new name is the same as the current name".into())); }
+        let exists = |n: &str| self.read(&["show-ref", "--verify", "-q", &format!("refs/heads/{n}")]).map(|o| o.ok()).unwrap_or(false);
+        if !exists(old) { return Err(GitError::Invalid(format!("there is no local branch named {old}"))); }
+        if exists(new) { return Err(GitError::Invalid(format!("a branch named {new} already exists; choose another name (nothing was changed)"))); }
+        // `refs/heads/a` and `refs/heads/a/b` cannot coexist
+        let all = self.read_ok(&["for-each-ref", "--format=%(refname:short)", "refs/heads"])?.out();
+        if let Some(c) = all.lines().find(|l| l.starts_with(&format!("{new}/")) || new.starts_with(&format!("{l}/"))) { return Err(GitError::Invalid(format!("the name {new} conflicts with the existing branch {c}"))); }
+        let was_current = self.status()?.branch.as_deref() == Some(old);
+        let upstream = self.read(&["rev-parse", "--abbrev-ref", &format!("{old}@{{upstream}}")]).ok().filter(|o| o.ok()).map(|o| o.out().trim().to_string()).filter(|s| !s.is_empty());
+        let remote_default = self.remote_default_branch();
+        self.write(&["branch", "-m", old, new])?;
+        Ok(RenameOutcome { old: old.into(), new: new.into(), was_current, upstream, was_remote_default: remote_default.as_deref() == Some(old) })
+    }
+    /// The branch `origin/HEAD` points at (as of the last fetch), if known.
+    pub fn remote_default_branch(&self) -> Option<String> {
+        let o = self.read(&["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).ok().filter(|o| o.ok())?;
+        o.out().trim().strip_prefix("origin/").map(String::from)
+    }
     pub fn set_upstream(&self, branch: &str, upstream: &str) -> Result<()> {
         validate_ref_name(branch)?; validate_rev(upstream)?;
         self.write(&["branch", "--set-upstream-to", upstream, branch]).map(|_| ())
@@ -130,3 +152,6 @@ mod tests {
     #[test]
     fn track() { assert_eq!(super::parse_track("[ahead 5, behind 2]"), (5, 2)); assert_eq!(super::parse_track("[behind 1]"), (0, 1)); assert_eq!(super::parse_track(""), (0, 0)); }
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RenameOutcome { pub old: String, pub new: String, pub was_current: bool, pub upstream: Option<String>, pub was_remote_default: bool }

@@ -35,11 +35,33 @@ impl Client {
         check_slug(owner)?; check_slug(name)?;
         Ok(conv(self.get_json::<RawRepo>(&format!("/repos/{owner}/{name}"))?))
     }
-    /// Create a repository for the authenticated user (or an organization). Private by default.
+    /// Create a repository for the authenticated user (or an organization). Private by default. Created empty.
     pub fn create_repo(&self, org: Option<&str>, name: &str, description: &str, private: bool) -> Result<RemoteRepo> {
+        self.create_repo_with(org, name, description, private, &RepoInit::default())
+    }
+    /// Create with optional GitHub-side initialization (README, .gitignore template, license). Never pushes anything of ours.
+    pub fn create_repo_with(&self, org: Option<&str>, name: &str, description: &str, private: bool, init: &RepoInit) -> Result<RemoteRepo> {
         check_slug(name)?;
         let path = match org { Some(o) => { check_slug(o)?; format!("/orgs/{o}/repos") } None => "/user/repos".to_string() };
-        Ok(conv(self.send_json::<RawRepo>("POST", &path, &json!({ "name": name, "description": description, "private": private, "auto_init": false }))?))
+        let mut b = json!({ "name": name, "description": description, "private": private, "auto_init": init.auto_init });
+        if let Some(g) = &init.gitignore_template { check_template(g)?; b["gitignore_template"] = json!(g); }
+        if let Some(l) = &init.license_template { check_template(l)?; b["license_template"] = json!(l); }
+        Ok(conv(self.send_json::<RawRepo>("POST", &path, &b)?))
+    }
+    /// Change visibility and read the repository back, so the caller can verify what GitHub actually applied.
+    pub fn set_visibility(&self, owner: &str, name: &str, private: bool) -> Result<RemoteRepo> {
+        check_slug(owner)?; check_slug(name)?;
+        let patched = conv(self.send_json::<RawRepo>("PATCH", &format!("/repos/{owner}/{name}"), &json!({ "private": private }))?);
+        let _ = patched;
+        self.get_repo(owner, name)
+    }
+    /// Rename a branch on GitHub (also moves the default-branch pointer and redirects when applicable).
+    pub fn rename_branch(&self, owner: &str, name: &str, branch: &str, new_name: &str) -> Result<String> {
+        check_slug(owner)?; check_slug(name)?;
+        for b in [branch, new_name] { if b.is_empty() || b.starts_with('-') || b.contains("..") || b.contains(' ') || b.contains('\\') { return Err(crate::GhError::Invalid(format!("not a valid branch name: {b}"))); } }
+        let enc = |s: &str| s.split('/').map(|p| p.replace('%', "%25").replace('#', "%23").replace('?', "%3F")).collect::<Vec<_>>().join("/");
+        let v: Value = self.send_json("POST", &format!("/repos/{owner}/{name}/branches/{}/rename", enc(branch)), &json!({ "new_name": new_name }))?;
+        Ok(v.get("name").and_then(|n| n.as_str()).unwrap_or(new_name).to_string())
     }
     /// Create a repository from a template repository the account can use.
     pub fn create_from_template(&self, tpl_owner: &str, tpl_name: &str, owner: &str, name: &str, description: &str, private: bool) -> Result<RemoteRepo> {
@@ -54,6 +76,12 @@ impl Client {
     }
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct RepoInit { pub auto_init: bool, pub gitignore_template: Option<String>, pub license_template: Option<String> }
+fn check_template(s: &str) -> Result<()> {
+    if s.is_empty() || s.len() > 60 || !s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-')) { return Err(crate::GhError::Invalid(format!("not a valid template name: {s}"))); }
+    Ok(())
+}
 pub(crate) fn check_slug(s: &str) -> Result<()> {
     if s.is_empty() || s.len() > 100 || !s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.') || s == "." || s == ".." {
         return Err(GhError::Invalid(format!("invalid owner/repository name: {s}")));

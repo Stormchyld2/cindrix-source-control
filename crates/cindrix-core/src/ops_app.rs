@@ -123,6 +123,22 @@ impl Service {
                 self.invalidate_repo_cache();
                 Ok(out)
             }
+            "repo_mgmt.create" => self.create_repository(c, &a),
+            "remote_repos.visibility" => {
+                // Live read of the current visibility (the source of truth is GitHub, not the cached list).
+                let gh = self.gh()?; let r = gh.get_repo(&a.s("owner")?, &a.s("name")?)?;
+                Ok(json!({ "full_name": r.full_name, "private": r.private, "permission_push": r.permission_push, "html_url": r.html_url, "default_branch": r.default_branch }))
+            }
+            "remote_repos.set_visibility" => {
+                if !a.b("confirmed") { return Err(ApiError::new("confirmation_required", "Changing repository visibility needs explicit confirmation.")); }
+                let (owner, name, private) = (a.s("owner")?, a.s("name")?, a.raw("private").and_then(|v| v.as_bool()).ok_or_else(|| ApiError::invalid("private (true/false) is required"))?);
+                let gh = self.gh()?; let before = gh.get_repo(&owner, &name)?;
+                if before.private == private { return Ok(json!({ "changed": false, "private": before.private, "note": "The repository already has that visibility. Nothing was changed." })); }
+                let after = gh.set_visibility(&owner, &name, private)?;
+                if after.private != private { return Err(ApiError::new("verification_failed", format!("GitHub reports {} is now {}, not the requested {}. Check the repository settings on GitHub.", after.full_name, if after.private { "private" } else { "public" }, if private { "private" } else { "public" }))); }
+                self.invalidate_repo_cache();
+                Ok(json!({ "changed": true, "private": after.private, "full_name": after.full_name, "verified": true, "note": if private { "The repository is now private. This does not undo anything that was visible while it was public (forks, clones, caches or search results may remain)." } else { "The repository is now public and visible to everyone." } }))
+            }
             "mapping.remove" => { let id = a.s("id")?; self.update_settings(|s| s.remove_mapping(&id))?; Ok(json!({ "removed": true, "note": "The mapping was forgotten. Local files were not touched." })) }
             "mapping.update" => {
                 let id = a.s("id")?;
@@ -237,5 +253,94 @@ impl Service {
         self.update_settings(|s| { s.add_mapping(m2)?; s.active_mapping = Some(m.id.clone()); Ok(()) })?;
         Ok(json!({ "mapping": m }))
     }
+
+    /// Unified repository creation: local-only, GitHub-only, local + GitHub, or from a template. Nothing is pushed unless
+    /// `publish` is true (an explicit choice in the dialog). Verifies what it created before reporting success.
+    fn create_repository(&self, c: CancelToken, a: &Args) -> Res {
+        let mode = a.s("mode")?; let name = a.s("name")?.trim().to_string();
+        if !matches!(mode.as_str(), "local" | "github" | "both" | "template") { return Err(ApiError::invalid("mode must be local, github, both or template")); }
+        if name.is_empty() || name.len() > 100 || !name.chars().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-')) || name.starts_with('.') || name.ends_with(".git") { return Err(ApiError::invalid("Use letters, numbers, dots, dashes and underscores only (up to 100 characters).")); }
+        let private = a.raw("private").and_then(|v| v.as_bool()).unwrap_or(true);
+        let desc = a.os("description").unwrap_or_default();
+        let (s, _) = self.settings()?;
+        let branch = a.os("branch").filter(|b| !b.trim().is_empty()).unwrap_or(s.preferences.default_branch_name.clone());
+        cindrix_git::validate_ref_name(&branch)?;
+        let readme = a.b("readme"); let gitignore = a.os("gitignore").filter(|g| !g.is_empty() && g != "none"); let license = a.os("license").filter(|g| !g.is_empty() && g != "none");
+        let mut out = json!({ "mode": mode });
+        let mut steps: Vec<String> = vec![];
+        // 1. remote (github / both / template)
+        let mut remote = None;
+        if mode != "local" {
+            let gh = self.gh()?;
+            let created = if mode == "template" {
+                let (to, tn) = (a.s("template_owner")?, a.s("template_name")?);
+                let owner = match a.os("org") { Some(o) => o, None => s.github.clone().ok_or(cindrix_github::GhError::NotConnected)?.login };
+                gh.create_from_template(&to, &tn, &owner, &name, &desc, private)?
+            } else {
+                // GitHub-only may initialize on GitHub; for "both" the remote stays empty so local history is the only history.
+                let init = if mode == "github" { cindrix_github::RepoInit { auto_init: readme || gitignore.is_some() || license.is_some(), gitignore_template: gitignore.clone(), license_template: license.clone() } } else { Default::default() };
+                gh.create_repo_with(a.os("org").as_deref(), &name, &desc, private, &init)?
+            };
+            // verify by reading it back
+            let back = gh.get_repo(&created.owner, &created.name)?;
+            if back.private != private { return Err(ApiError::new("verification_failed", format!("{} was created but GitHub reports it as {}; you asked for {}. Check it on GitHub before using it.", back.full_name, if back.private { "private" } else { "public" }, if private { "private" } else { "public" }))); }
+            steps.push(format!("Created {} on GitHub ({}).", back.full_name, if back.private { "private" } else { "public" }));
+            out["repo"] = json!(back); remote = Some(back);
+        }
+        // 2. local (local / both)
+        if matches!(mode.as_str(), "local" | "both") {
+            let parent = PathBuf::from(a.s("parent_path")?);
+            if !parent.is_dir() { return Err(ApiError::new("folder_missing", format!("The folder {} does not exist. Choose an existing parent folder.", parent.display()))); }
+            let dest = parent.join(&name);
+            if dest.exists() && std::fs::read_dir(&dest).map(|mut d| d.next().is_some()).unwrap_or(true) { return Err(ApiError::new("destination_not_empty", format!("{} already exists and is not empty. Choose another name or folder; nothing was changed locally.", dest.display()))); }
+            std::fs::create_dir_all(&dest).map_err(|e| ApiError::new("io", format!("Could not create {}: {e}", dest.display())))?;
+            let git = self.runner(c)?;
+            let repo = Repo::init(&git, &dest, &branch)?;
+            steps.push(format!("Initialized a local repository with branch {branch} at {}.", repo.root.display()));
+            let mut files = vec![];
+            if readme { std::fs::write(dest.join("README.md"), format!("# {name}\n\n{desc}\n")).map_err(|e| ApiError::new("io", e.to_string()))?; files.push("README.md"); }
+            if let Some(g) = &gitignore { if let Some(t) = builtin_gitignore(g) { std::fs::write(dest.join(".gitignore"), t).map_err(|e| ApiError::new("io", e.to_string()))?; files.push(".gitignore"); } else { steps.push(format!("No built-in .gitignore for {g}; none was written locally.")); } }
+            if !files.is_empty() {
+                repo.stage_all()?;
+                let (n, e) = (Some(s.preferences.git_user_name.clone()).filter(|x| !x.is_empty() && repo.identity().0.is_none()), Some(s.preferences.git_user_email.clone()).filter(|x| !x.is_empty() && repo.identity().1.is_none()));
+                match repo.commit(&cindrix_git::CommitOptions { message: "Initial commit".into(), author_name: n, author_email: e }) {
+                    Ok(_) => steps.push(format!("Created {} and made the initial commit.", files.join(", "))),
+                    Err(cindrix_git::GitError::IdentityMissing) => steps.push(format!("Created {} but did not commit: Git needs your name and email (Settings > Git).", files.join(", "))),
+                    Err(e) => return Err(e.into()),
+                }
+            }
+            if let Some(r) = &remote {
+                repo.add_remote("origin", &r.clone_url)?;
+                steps.push("Linked the GitHub repository as origin. Nothing has been pushed.".into());
+            }
+            let mapping = self.add_mapping_for(&repo, Some(name.clone()))?;
+            // verify mapping + remote
+            let remotes = repo.remotes()?;
+            if remote.is_some() && !remotes.iter().any(|x| x.name == "origin") { return Err(ApiError::new("verification_failed", "The repository was created but origin is not configured.")); }
+            out["mapping"] = mapping; out["local_path"] = json!(repo.root.display().to_string());
+            if remote.is_some() && a.b("publish") {
+                let has_commit = repo.log(&cindrix_git::LogQuery { limit: 1, ..Default::default() }).map(|l| !l.is_empty()).unwrap_or(false);
+                if has_commit {
+                    let git2 = self.runner(CancelToken::new())?.with_auth(self.transport_auth(remote.as_ref().map(|r| r.clone_url.as_str()))?);
+                    let r2 = Repo::open(&git2, &repo.root)?;
+                    match r2.push("origin", &branch, true) { Ok(_) => steps.push(format!("Published {branch} to GitHub (you chose Publish now).")), Err(e) => { steps.push(format!("The repository was created but publishing failed: {e}. Your local commit is safe; use Push to retry.")); out["publish_error"] = json!(ApiError::from(e)); } }
+                } else { steps.push("Nothing to publish yet: add a README or make a commit first.".into()); }
+            }
+        }
+        self.invalidate_repo_cache();
+        out["steps"] = json!(steps);
+        Ok(out)
+    }
 }
 
+/// Small built-in .gitignore templates for local creation (GitHub-side creation uses GitHub's own templates).
+fn builtin_gitignore(name: &str) -> Option<&'static str> {
+    match name {
+        "Node" => Some("node_modules/\ndist/\n.env\n*.log\n.DS_Store\n"),
+        "Rust" => Some("target/\nCargo.lock.bak\n*.pdb\n"),
+        "Python" => Some("__pycache__/\n*.py[cod]\n.venv/\nvenv/\n.env\ndist/\n*.egg-info/\n"),
+        "Visual Studio" | "VisualStudio" => Some(".vs/\nbin/\nobj/\n*.user\n"),
+        "Windows" => Some("Thumbs.db\nDesktop.ini\n$RECYCLE.BIN/\n"),
+        _ => None,
+    }
+}

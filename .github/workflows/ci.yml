@@ -74,6 +74,12 @@ jobs:
           E2E_ROOT: ${{ runner.temp }}/e2e-tags
           SC_DEVSERVER: ${{ github.workspace }}/target/debug/sc-devserver.exe
         run: node tests/e2e/tags.mjs
+      - name: Repository creation and branch rename e2e (real Git, no GitHub)
+        shell: bash
+        env:
+          E2E_ROOT: ${{ runner.temp }}/e2e-mgmt
+          SC_DEVSERVER: ${{ github.workspace }}/target/debug/sc-devserver.exe
+        run: node tests/e2e/repomgmt.mjs
       - name: Live GitHub API verification (real REST, this repository, temporary draft release only)
         shell: bash
         env:

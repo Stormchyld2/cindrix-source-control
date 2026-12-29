@@ -181,3 +181,26 @@ fn device_flow_states() {
     assert_eq!(device_poll(&s.base, "cid", "dc").unwrap(), DevicePoll::Pending);
     assert!(device_start(&s.base, "", "repo").is_err());
 }
+
+#[test]
+fn branch_rename_and_visibility_requests_have_the_documented_shape_and_validate_input() {
+    let s = serve(|r, _| if r.path.ends_with("/rename") { j(json!({"name": "trunk"})) } else { j(repo("me-r", true)) });
+    let c = client(&s);
+    assert_eq!(c.rename_branch("me", "r", "feature/x y".replace(' ', "-").as_str(), "trunk").unwrap(), "trunk");
+    let req = s.log.lock().unwrap()[0].clone();
+    assert_eq!((req.method.as_str(), req.path.as_str()), ("POST", "/repos/me/r/branches/feature/x-y/rename"));
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&req.body).unwrap(), json!({"new_name": "trunk"}));
+    for bad in ["", "-x", "a..b", "a b"] { assert!(matches!(c.rename_branch("me", "r", bad, "ok"), Err(GhError::Invalid(_))), "{bad}"); assert!(matches!(c.rename_branch("me", "r", "ok", bad), Err(GhError::Invalid(_))), "{bad}"); }
+    c.set_visibility("me", "r", false).unwrap();
+    let log = s.log.lock().unwrap().clone();
+    assert_eq!((log[1].method.as_str(), log[1].path.as_str()), ("PATCH", "/repos/me/r"));
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&log[1].body).unwrap(), json!({"private": false}));
+    assert_eq!(log[2].method, "GET", "visibility is read back after the change");
+    assert!(matches!(c.create_repo_with(None, "ok", "", true, &RepoInit { auto_init: true, gitignore_template: Some("../x".into()), license_template: None }), Err(GhError::Invalid(_))));
+}
+
+#[test]
+fn validation_errors_explain_which_field_github_rejected() {
+    let s = serve(|_, _| (422, vec![], br#"{"message":"Validation Failed","errors":[{"resource":"Release","code":"invalid","field":"target_commitish"}],"documentation_url":"x"}"#.to_vec()));
+    match client(&s).get_repo("me", "r").unwrap_err() { GhError::Validation(m) => { assert!(m.contains("target_commitish") && m.contains("not valid"), "{m}"); } e => panic!("{e:?}") }
+}

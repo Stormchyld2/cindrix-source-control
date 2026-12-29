@@ -417,3 +417,31 @@ fn resolve_commit_validates_and_never_substitutes() {
     assert!(a.resolve_commit("HEAD").unwrap().on_remote, "pushed commit is reachable from origin/main");
     assert_eq!(a.remote_branch_refs("origin").unwrap()[0].name, "main");
 }
+
+#[test]
+fn rename_branch_is_local_only_validates_and_preserves_work() {
+    let e = env(); let remote = bare(&e, "ren.git");
+    let a = clone_of(&e, &remote, "rn"); put(&a, "f", "1\n"); commit_all(&a, "base"); a.push("origin", "main", true).unwrap();
+    a.create_branch("feature", None, true).unwrap(); put(&a, "g", "committed\n"); commit_all(&a, "feat commit");
+    put(&a, "wip.txt", "uncommitted work\n"); // untracked work must survive
+    a.create_branch("taken", None, false).unwrap();
+    // collisions / invalid names / unknown branch are refused and change nothing
+    assert!(a.rename_branch("feature", "taken").is_err());
+    assert!(a.rename_branch("feature", "bad name").is_err());
+    assert!(a.rename_branch("feature", "-x").is_err());
+    assert!(a.rename_branch("nope", "other").is_err());
+    assert!(a.rename_branch("feature", "feature").is_err());
+    assert!(a.rename_branch("feature", "taken/sub").is_err(), "taken/sub would collide with branch 'taken'");
+    assert_eq!(a.status().unwrap().branch.as_deref(), Some("feature"));
+    // success: current branch renamed, commits and uncommitted files kept, remote untouched
+    let remote_heads_before = a.remote_branch_refs("origin").unwrap();
+    let o = a.rename_branch("feature", "feature-renamed").unwrap();
+    assert!(o.was_current && !o.was_remote_default);
+    assert_eq!(a.status().unwrap().branch.as_deref(), Some("feature-renamed"));
+    assert_eq!(a.log(&LogQuery { limit: 5, ..Default::default() }).unwrap().len(), 2);
+    assert!(a.root.join("wip.txt").exists());
+    assert_eq!(a.remote_branch_refs("origin").unwrap(), remote_heads_before, "no remote change");
+    // renaming the remote's default branch is flagged so the UI can warn
+    a.switch_branch("main").unwrap();
+    let o2 = a.rename_branch("main", "trunk").unwrap(); assert!(o2.upstream.as_deref() == Some("origin/main"));
+}

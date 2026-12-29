@@ -116,7 +116,7 @@ impl Service {
     fn dispatch(&self, op: &str, a: &Args, c: CancelToken) -> Res {
         let (ns, _) = op.split_once('.').unwrap_or((op, ""));
         match ns {
-            "app" | "settings" | "git" | "github" | "mapping" | "remote_repos" => self.app_op(op, a, c),
+            "app" | "settings" | "git" | "github" | "mapping" | "remote_repos" | "repo_mgmt" => self.app_op(op, a, c),
             "repo" => self.repo_op(op, a, c),
             "actions" | "releases" => self.actions_op(op, a, c),
             _ => Err(ApiError::invalid(format!("unknown operation '{op}'"))),
