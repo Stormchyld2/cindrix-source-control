@@ -75,8 +75,9 @@ await step('merge conflict resolved through the conflict editor UI', async () =>
   await page.click('nav.side [aria-label="Repositories"]'); await settle();
   await page.dblclick(`.repo:has-text("${n}")`); await page.click('nav.side [aria-label="Changes"]'); await settle();
   await page.locator(`text=${f}`).first().click(); await settle();
-  await page.click('button:has-text("Use both")'); await page.waitForTimeout(300);
-  const ta = await page.inputValue('[aria-label="Resolved result"]');
+  await page.waitForSelector('button:has-text("Use both")', { timeout: 15000 });
+  await page.click('button:has-text("Use both")');
+  let ta = ''; for (let i = 0; i < 25; i++) { ta = await page.inputValue('[aria-label="Resolved result"]'); if (ta.includes('line from remote') && ta.includes('line from local')) break; await page.waitForTimeout(200); }
   assert.ok(ta.includes('line from remote') && ta.includes('line from local') && !ta.includes('<<<<<<<'));
   await page.click('button:has-text("Mark resolved")'); await settle();
   assert.ok(!git(w, 'status', '--porcelain').includes('UU'), 'conflict should be resolved/staged');

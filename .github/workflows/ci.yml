@@ -57,6 +57,10 @@ jobs:
           SC_DEVSERVER: ${{ github.workspace }}/target/debug/sc-devserver.exe
         run: node tests/e2e/flows.mjs
       - name: Navigation and Switch Workspace e2e (real service)
+        shell: bash
+        env:
+          E2E_ROOT: ${{ runner.temp }}/e2e-nav
+          SC_DEVSERVER: ${{ github.workspace }}/target/debug/sc-devserver.exe
         run: node tests/e2e/nav.mjs
       - name: Live GitHub API verification (real REST, this repository, temporary draft release only)
         shell: bash
