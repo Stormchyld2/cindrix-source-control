@@ -5,6 +5,7 @@ mod args;
 mod error;
 mod ops_actions;
 mod ops_app;
+mod deps;
 mod ops_dev;
 mod ops_fs;
 mod ops_proc;

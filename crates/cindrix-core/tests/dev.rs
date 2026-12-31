@@ -60,3 +60,26 @@ fn tasks_and_sequences_round_trip_and_are_validated() {
     }
     assert_eq!(t.c("tasks.set", json!({ "tasks": tasks, "sequences": [{ "name": "s", "steps": ["missing"] }] })).unwrap_err().kind, "invalid");
 }
+
+/// Owner finding §8 against a real Cargo workspace plus a pnpm project (this repository's own layout, reproduced in a temp dir).
+#[test]
+fn deps_graph_handles_workspace_lockfiles_pnpm_and_lazy_children() {
+    let t = t();
+    fs::write(t.root.join("Cargo.toml"), "[workspace]\nmembers=[\"crates/*\"]\n").unwrap();
+    fs::create_dir_all(t.root.join("crates/one")).unwrap(); fs::create_dir_all(t.root.join("crates/two")).unwrap();
+    fs::write(t.root.join("crates/one/Cargo.toml"), "[package]\nname=\"one\"\nversion=\"0.1.0\"\n[dependencies]\nthiserror=\"2\"\n").unwrap();
+    fs::write(t.root.join("crates/two/Cargo.toml"), "[package]\nname=\"two\"\nversion=\"0.1.0\"\n[dependencies]\nthiserror=\"1\"\n").unwrap();
+    fs::write(t.root.join("Cargo.lock"), "version = 4\n[[package]]\nname=\"one\"\nversion=\"0.1.0\"\ndependencies=[\"thiserror 2.0.1\"]\n[[package]]\nname=\"two\"\nversion=\"0.1.0\"\ndependencies=[\"thiserror 1.0.69\"]\n[[package]]\nname=\"thiserror\"\nversion=\"1.0.69\"\nsource=\"registry+https://github.com/rust-lang/crates.io-index\"\n[[package]]\nname=\"thiserror\"\nversion=\"2.0.1\"\nsource=\"registry+https://github.com/rust-lang/crates.io-index\"\n").unwrap();
+    fs::write(t.root.join("package.json"), r#"{"name":"web","dependencies":{"svelte":"^5.0.0"},"devDependencies":{"vite":"^8.0.0"}}"#).unwrap();
+    fs::write(t.root.join("pnpm-lock.yaml"), "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      svelte:\n        specifier: ^5.0.0\n        version: 5.1.2\n    devDependencies:\n      vite:\n        specifier: ^8.0.0\n        version: 8.0.1(@types/node@20.0.0)\nsnapshots:\n  svelte@5.1.2:\n    dependencies:\n      acorn: 8.1.0\n  acorn@8.1.0: {}\n  vite@8.0.1(@types/node@20.0.0): {}\n").unwrap();
+    let r = t.c("env.deps", json!({})).unwrap();
+    let ws = &r["cargo"]["workspaces"][0];
+    assert_eq!(ws["kind"], "workspace"); assert_eq!(ws["lockfile"], "Cargo.lock"); assert_eq!(ws["packages"].as_array().unwrap().len(), 2);
+    for p in ws["packages"].as_array().unwrap() { assert_eq!(p["in_lock"], true, "no member-level lockfile is demanded"); }
+    let one = ws["packages"].as_array().unwrap().iter().find(|p| p["name"] == "one").unwrap();
+    assert_eq!(one["deps"][0]["resolved"], "2.0.1"); assert_eq!(one["deps"][0]["compat"], "compatible");
+    let node = &r["node"]["projects"][0]; let d = |n: &str| node["deps"].as_array().unwrap().iter().find(|x| x["name"] == n).unwrap().clone();
+    assert_eq!(d("svelte")["resolved"], "5.1.2"); assert_eq!(d("vite")["resolved"], "8.0.1"); assert_eq!(d("vite")["kind"], "dev"); assert_eq!(d("svelte")["presence"], "not_installed");
+    let k = t.c("env.deps_children", json!({"kind":"node","dir":".","id":"svelte@5.1.2"})).unwrap(); assert_eq!(k["children"][0]["name"], "acorn");
+    assert_eq!(t.c("env.deps_children", json!({"kind":"cargo","dir":"..","id":"x 1"})).unwrap_err().kind, "invalid");
+}

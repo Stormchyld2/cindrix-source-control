@@ -16,6 +16,9 @@ cindrix-credentials = { path = "../cindrix-credentials" }
 cindrix-store = { path = "../cindrix-store" }
 regex = "1"
 base64 = "0.22"
+toml = "1"
+semver = "1"
+yaml-rust2 = "0.13"
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -92,6 +92,12 @@ impl Service {
     pub(crate) fn dev_op(&self, op: &str, a: &Args, _c: CancelToken) -> Res {
         match op {
             "env.scan" => { let root = self.resolve_path(a)?; let mut v = vec![]; scan(&root, &root, 0, &mut v); Ok(json!({ "projects": v })) }
+            "env.deps" => { let root = self.resolve_path(a)?; Ok(json!({ "cargo": crate::deps::cargo_graph(&root), "node": crate::deps::node_graph(&root) })) }
+            "env.deps_children" => {
+                let root = self.resolve_path(a)?; let (dir, id) = (a.s("dir")?, a.s("id")?);
+                if dir.contains("..") { return Err(ApiError::invalid("The folder must be inside the repository.")); }
+                match a.s("kind")?.as_str() { "cargo" => Ok(crate::deps::cargo_children(&root, &dir, &id)), "node" => Ok(crate::deps::node_children(&root, &dir, &id)), _ => Err(ApiError::invalid("kind must be cargo or node")) }
+            }
             "env.check_tools" => {
                 let root = self.resolve_path(a)?; let mut v = vec![]; scan(&root, &root, 0, &mut v);
                 let has = |k: &str| v.iter().any(|p| p["kinds"].as_array().map(|a| a.iter().any(|x| x == k)).unwrap_or(false)); let tauri = v.iter().any(|p| p["tauri"] == json!(true));
