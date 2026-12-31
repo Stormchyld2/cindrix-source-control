@@ -60,6 +60,29 @@ await step('restart: setting persisted in UI and existing data untouched', async
   assert.ok(fs.readFileSync(path.join(data, 'settings.json'), 'utf8').includes(value));
   await b.close();
 });
+await step('packaged app: real ConPTY terminal works in WebView2 and a native detached panel window shares the same session', async () => {
+  const { b, pg } = await attach();
+  const repoDir = path.join(path.dirname(data), 'pk-terminal-repo'); fs.mkdirSync(repoDir, { recursive: true });
+  const call = (op, args) => pg.evaluate(async ([op, args]) => window.__TAURI_INTERNALS__.invoke('sc_call', { op, args, opId: null }), [op, args]);
+  const m = await call('mapping.init', { path: repoDir }); const id = m.mapping.id;
+  await pg.reload(); await pg.waitForSelector('.shell'); await sleep(2500);
+  await pg.click('nav.side [aria-label="Repositories"]'); await sleep(600); await pg.dblclick('.repo'); await sleep(1200);
+  await pg.locator('nav.side').getByRole('button', { name: 'Files', exact: true }).click(); await pg.waitForSelector('[role="treeitem"], .xplr', { timeout: 20000 }).catch(() => {});
+  await pg.getByRole('toolbar', { name: 'Panels' }).getByRole('button', { name: 'Terminal panel' }).click();
+  await pg.getByRole('button', { name: 'Start terminal' }).click(); await pg.locator('[data-terminal] .xterm-helper-textarea').first().waitFor({ timeout: 30000 });
+  const seen = (page, re, ms = 30000) => page.waitForFunction((r) => new RegExp(r).test((document.querySelector('[data-terminal] .xterm-rows')?.textContent ?? '').replace(/\u00a0/g, ' ')), re, { timeout: ms });
+  await pg.locator('[data-terminal] .xterm-helper-textarea').first().focus(); await pg.keyboard.type('Write-Output ("conpty-" + (20+22))'); await pg.keyboard.press('Enter'); await seen(pg, 'conpty-42');
+  console.log('   ConPTY terminal answered in the packaged app');
+  // native second window: the pop-out opens a real Tauri window (separate WebView2 target) on the same session
+  await pg.getByRole('button', { name: /Open Terminal in its own window/ }).click();
+  let second = null; for (let i = 0; i < 30 && !second; i++) { await sleep(1000); second = b.contexts().flatMap((c) => c.pages()).find((x) => x.url().includes('panel=terminal')) ?? null; if (!second) { try { const r = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json(); const t = r.find((x) => (x.url ?? '').includes('panel=terminal')); if (t) { await b.close(); const b2 = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`); second = b2.contexts().flatMap((c) => c.pages()).find((x) => x.url().includes('panel=terminal')) ?? null; } } catch {} } }
+  assert.ok(second, 'a second native window with the terminal panel opened');
+  await second.waitForSelector('[data-panel-window] [data-terminal] .xterm-helper-textarea', { timeout: 30000 }); await seen(second, 'conpty-42');
+  await second.locator('[data-panel-window] .xterm-helper-textarea').first().focus(); await second.keyboard.type('Write-Output ("second-window-" + (30+12))'); await second.keyboard.press('Enter'); await seen(second, 'second-window-42');
+  const live = await call('pty.list', {}); assert.equal(live.sessions.filter((x) => !x.exited).length, 1, 'one shared session, not a second shell');
+  await call('pty.kill', { id: live.sessions[0].id }); void id;
+  try { await b.close(); } catch {}
+});
 kill(p2); await sleep(3000);
 
 await step('unusable data location stops startup and is not redirected', async () => {
