@@ -9,6 +9,7 @@
   import { api } from './lib/api';
   import { runtime } from './lib/host/runtime';
   import Toasts from './lib/components/Toasts.svelte';
+  import ContextMenu from './lib/components/ContextMenu.svelte';
   import BusyBar from './lib/components/BusyBar.svelte';
   import RepoHeader from './lib/components/RepoHeader.svelte';
   import Repositories from './lib/screens/Repositories.svelte';
@@ -120,7 +121,7 @@
 </div>
 {#if notes}<NotificationsDialog onclose={() => (notes = false)} />{/if}
 {#if switching}<SwitchWorkspaceDialog onclose={() => (switching = false)} />{/if}
-<Toasts /><BusyBar />
+<Toasts /><BusyBar /><ContextMenu />
 
 <style>
   .shell { display: grid; grid-template-columns: var(--nav-w, 236px) 1fr; grid-template-rows: 56px 1fr; height: 100%; background: var(--bg-app); }

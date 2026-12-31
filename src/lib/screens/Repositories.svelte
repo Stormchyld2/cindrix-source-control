@@ -138,7 +138,7 @@
           {#if urlFor(i)}<button class="btn icon" aria-label="Open on GitHub" title="Open on GitHub" onclick={(e) => { e.stopPropagation(); gh(urlFor(i)!); }}><Github size={18} /></button>{/if}
           <Menu items={m ? [
             { label: 'Open in Changes', onclick: () => open(m) }, { label: 'Make active workspace', onclick: () => app.setActive(m.id) },
-            { label: 'Fetch', onclick: async () => { if (await app.setActive(m.id)) app.run('Fetching', (o) => api.repo.fetch(m.id, o), { cancellable: true, success: 'Fetched.' }); } },
+            { label: 'Fetch', onclick: async () => { if (await app.setActive(m.id)) app.run('Fetching', (o) => api.repo.fetch(m.id, o), { cancellable: true, success: (x) => x.note }); } },
             { label: 'Change visibility…', disabled: !(m.github || m.remote_full_name), onclick: () => { const [o, n] = (m.remote_full_name ?? `${m.github?.owner}/${m.github?.name}`).split('/'); visTarget = { owner: o, name: n }; } },
             { label: 'Auto-open on startup', hint: m.auto_open ? 'on' : 'off', onclick: () => app.run('Saving', () => api.mapping.update(m.id, { auto_open: !m.auto_open })) },
             { label: '', divider: true, onclick: () => {} }, { label: 'Forget this mapping…', danger: true, onclick: () => (removing = m) }] : [

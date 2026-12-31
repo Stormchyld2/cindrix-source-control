@@ -63,7 +63,20 @@ impl Service {
             "repo.set_upstream" => { r.set_upstream(&a.s("branch")?, &a.s("upstream")?)?; Ok(json!({ "ok": true })) }
             "repo.merge" => j(r.merge(&a.s("branch")?, a.b("allow_dirty"))?),
             "repo.compare" => { let (l, rr) = r.compare(&a.s("base")?, &a.s("head")?)?; Ok(json!({ "only_in_base": l, "only_in_head": rr })) }
-            "repo.fetch" => Ok(json!({ "output": r.fetch(a.os("remote").as_deref(), a.b("prune"))? })),
+            "repo.fetch" => {
+                // Fetch always prunes stale remote-tracking references (never local branches) and verifies the outcome.
+                let remotes: Vec<String> = match a.os("remote") { Some(x) => vec![x], None => r.remotes()?.into_iter().map(|x| x.name).collect() };
+                let (mut out, mut pruned, mut stale, mut verified) = (String::new(), vec![], vec![], true);
+                for name in &remotes {
+                    let rep = r.fetch_reconciled(name)?;
+                    if !rep.output.is_empty() { out.push_str(&rep.output); out.push('\n'); }
+                    pruned.extend(rep.pruned.iter().map(|b| format!("{name}/{b}"))); stale.extend(rep.stale.iter().map(|b| format!("{name}/{b}"))); verified &= rep.verified;
+                }
+                let note = if !stale.is_empty() { format!("Fetch finished, but these remote-tracking branches are not on the remote and could not be removed: {}.", stale.join(", ")) }
+                    else if !pruned.is_empty() { format!("Fetched. Removed {} obsolete remote-tracking branch(es): {}.", pruned.len(), pruned.join(", ")) }
+                    else { "Fetched. Remote-tracking branches match the remote.".to_string() };
+                Ok(json!({ "output": out.trim(), "pruned": pruned, "stale": stale, "verified": verified && remotes.len() > 0, "note": note }))
+            }
             "repo.pull" => Ok(json!({ "output": r.pull(strategy(a, &prefs.pull_strategy))? })),
             "repo.push" => {
                 let remote = a.os("remote").unwrap_or_else(|| "origin".into());
@@ -86,7 +99,7 @@ impl Service {
                 let (o, n) = url.as_deref().and_then(crate::summary::parse_github_slug).ok_or_else(|| ApiError::new("no_github_remote", "This repository has no GitHub origin."))?;
                 let gh = self.gh()?;
                 let got = gh.rename_branch(&o, &n, &old, &new)?;
-                let fetched = r.fetch(Some("origin"), true);
+                let fetched = r.fetch_reconciled("origin");
                 let mut note = format!("Renamed {old} to {got} on GitHub.");
                 if fetched.is_ok() && r.set_upstream(&new, &format!("origin/{got}")).is_ok() { note.push_str(" The local branch now tracks the renamed remote branch."); }
                 else { note.push_str(" The remote was renamed but the local tracking link could not be updated automatically; run Fetch, then set the upstream in Branches."); }

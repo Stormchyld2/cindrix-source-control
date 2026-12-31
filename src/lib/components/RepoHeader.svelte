@@ -21,7 +21,7 @@
     await app.run(`Switching to ${name}`, () => api.repo.switchBranch(m.id, name), { success: `Switched to ${name}` });
   }
   async function confirmDirty() { return true; } // Git itself refuses when edits would be overwritten; nothing is stashed or discarded.
-  const fetch_ = () => m && app.run('Fetching', (o) => api.repo.fetch(m.id, o), { cancellable: true, success: 'Fetched. Counts are now current.' });
+  const fetch_ = () => m && app.run('Fetching', (o) => api.repo.fetch(m.id, o), { cancellable: true, success: (x) => x.note });
   const pull_ = () => m && app.run('Pulling', (o) => api.repo.pull(m.id, strategy, o), { cancellable: true, success: 'Pulled.' });
   const push_ = () => {
     if (!m || !st) return;

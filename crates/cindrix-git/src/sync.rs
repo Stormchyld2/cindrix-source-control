@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum PullStrategy { FastForwardOnly, Merge, Rebase }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct FetchReport { pub output: String, pub pruned: Vec<String>, pub stale: Vec<String>, pub verified: bool }
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SyncReport { pub fetched: bool, pub pulled: bool, pub pushed: bool, pub message: String }
 
@@ -26,6 +29,32 @@ impl Repo {
         a.push(r);
         let o = self.write(&a)?;
         Ok(format!("{}{}", o.stderr, o.out()).trim().to_string())
+    }
+
+    /// Remote-tracking branch names (without the `<remote>/` prefix) currently stored locally for `remote`.
+    pub fn tracking_branches(&self, remote: &str) -> Result<Vec<String>> {
+        validate_remote_name(remote)?;
+        let prefix = format!("refs/remotes/{remote}/");
+        let o = self.read_ok(&["for-each-ref", "--format=%(refname)", &prefix])?;
+        Ok(o.out().lines().filter_map(|l| l.trim().strip_prefix(prefix.as_str())).filter(|n| *n != "HEAD").map(|n| n.to_string()).collect())
+    }
+
+    /// Fetch with pruning and then verify the result against the remote: stale remote-tracking references (branches that
+    /// no longer exist on the remote) are removed; local branches are never touched. Returns what was pruned and anything
+    /// that is still stale, so callers can avoid reporting a clean sync that retained wrong information.
+    pub fn fetch_reconciled(&self, remote: &str) -> Result<FetchReport> {
+        let before = self.tracking_branches(remote).unwrap_or_default();
+        let output = self.fetch(Some(remote), true)?;
+        let after = self.tracking_branches(remote).unwrap_or_default();
+        let pruned: Vec<String> = before.iter().filter(|b| !after.contains(b)).cloned().collect();
+        let (verified, stale) = match self.read_ok(&["ls-remote", "--heads", remote]) {
+            Ok(o) => {
+                let live: Vec<String> = o.out().lines().filter_map(|l| l.split('\t').nth(1)).filter_map(|r| r.strip_prefix("refs/heads/")).map(|n| n.to_string()).collect();
+                (true, after.iter().filter(|b| !live.contains(b)).cloned().collect::<Vec<_>>())
+            }
+            Err(_) => (false, vec![]),
+        };
+        Ok(FetchReport { output, pruned, stale, verified })
     }
 
     /// Integrate the upstream into the current branch using an explicit strategy.

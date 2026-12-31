@@ -7,6 +7,8 @@
   import Dialog from '../components/Dialog.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import ConflictEditor from '../components/ConflictEditor.svelte';
+  import { ctx } from '../stores/contextmenu.svelte';
+  import { Pencil } from '@lucide/svelte';
   import type { Branch, CommitSummary } from '../types';
 
   const repo = $derived(app.activeId!);
@@ -19,14 +21,41 @@
   // Rename (directive §5): local first; the GitHub rename is a separate, separately confirmed step.
   let renDlg = $state<Branch | null>(null); let renNew = $state(''); let renRemote = $state(false); let renTyped = $state(''); let renErr = $state('');
   const renValid = $derived(renNew.trim() !== '' && renNew !== renDlg?.name && /^[^\s~^:?*\[\\-][^\s~^:?*\[\\]*$/.test(renNew) && !renNew.includes('..') && !renNew.endsWith('/') && !renNew.endsWith('.') && !renNew.endsWith('.lock') && !renNew.includes('//') && !renNew.includes('@{'));
-  const renTaken = $derived(!!renNew && all.some((b) => !b.remote && b.name === renNew));
+  const renUnchanged = $derived(renNew === renDlg?.name);
+  const renTaken = $derived(!!renNew && !renUnchanged && all.some((b) => !b.remote && b.name === renNew));
   const canRenRemote = $derived(!!renDlg?.upstream && !!app.status?.remotes.some((r) => r.fetch_url.includes('github.com')));
+  /** Local and GitHub outcomes are reported independently so a partial failure stays recoverable. */
+  let renLocalDone = $state(false); let renRemoteErr = $state('');
+  function openRename(b: Branch) { if (b.remote) return; renDlg = b; renNew = b.name; renRemote = false; renTyped = ''; renErr = ''; renLocalDone = false; renRemoteErr = ''; }
+  async function renameOnGitHub(old: string, nw: string) {
+    renRemoteErr = '';
+    const r = await app.run(`Renaming ${old} on GitHub`, (o) => api.repo.renameBranchRemote(repo, old, nw, o), { cancellable: true, success: (x) => x.note });
+    if (!r) { renRemoteErr = `The local branch is now ${nw}, but renaming it on GitHub failed (see the message above). Nothing was lost. You can retry the GitHub step here, or close this dialog and rename it later.`; return false; }
+    return true;
+  }
   async function doRename() {
     const b = renDlg!; renErr = '';
+    if (renLocalDone) { if (await renameOnGitHub(b.name, renNew)) { sel = renNew; renDlg = null; renLocalDone = false; renRemote = false; renTyped = ''; } return; }
     const r = await app.run(`Renaming ${b.name}`, () => api.repo.renameBranch(repo, b.name, renNew), { success: `Renamed ${b.name} to ${renNew} on this computer. Your commits and uncommitted files are unchanged.` });
     if (!r) { renErr = 'The branch was not renamed. The message above says why; nothing changed.'; return; }
-    if (renRemote) await app.run(`Renaming ${b.name} on GitHub`, (o) => api.repo.renameBranchRemote(repo, b.name, renNew, o), { cancellable: true, success: (x) => x.note });
-    sel = renNew; renDlg = null; renRemote = false; renTyped = '';
+    sel = renNew;
+    if (renRemote) { renLocalDone = true; if (!(await renameOnGitHub(b.name, renNew))) return; }
+    renDlg = null; renLocalDone = false; renRemote = false; renTyped = '';
+  }
+  function branchMenu(e: MouseEvent, b: Branch) {
+    sel = b.name;
+    ctx.open(e, [
+      { label: b.remote ? 'Check out as local branch' : 'Switch to branch', disabled: b.current, onclick: () => sw(b) },
+      { label: 'Rename branch…', disabled: b.remote, hint: b.remote ? 'local branches only' : '', onclick: () => openRename(b) },
+      { label: 'Create branch from here…', onclick: () => { nname = ''; nstart = b.name; createDlg = true; } },
+      { label: 'Merge into current…', disabled: b.current || !current || !!merging, onclick: () => { sel = b.name; mergeDlg = true; } },
+      { divider: true },
+      { label: 'Set upstream…', disabled: b.remote, onclick: () => { upVal = b.upstream ?? ''; upDlg = true; } },
+      { label: 'Compare with…', onclick: () => { tab = 'compare'; } },
+      { label: 'Copy branch name', onclick: () => void navigator.clipboard?.writeText(b.name) },
+      { divider: true },
+      { label: 'Delete local branch…', danger: true, disabled: b.current || b.remote, onclick: () => { forceDel = false; delDlg = b; } },
+    ], 'Branch actions');
   }
   let conflictFiles = $state<{ path: string; binary: boolean }[]>([]);
 
@@ -67,7 +96,7 @@
       <div class="th row"><span class="grow">Branch</span><span style="width:130px;text-align:center">Ahead / Behind</span><span style="width:28px"></span></div>
       <div class="bl" role="listbox" aria-label="Branches">
         {#each list as b (b.name)}
-          <button class="b" class:on={sel === b.name} role="option" aria-selected={sel === b.name} onclick={() => (sel = b.name)} ondblclick={() => !b.current && sw(b)}>
+          <button class="b" class:on={sel === b.name} oncontextmenu={(e) => branchMenu(e, b)} role="option" aria-selected={sel === b.name} onclick={() => (sel = b.name)} ondblclick={() => !b.current && sw(b)}>
             {#if b.current}<Check size={16} class="cyan" />{:else}<span style="width:16px"></span>{/if}<GitBranch size={16} class="muted" /><span class="grow ellipsis">{b.name}</span>
             {#if b.is_default}<span class="badge info">default</span>{/if}{#if b.current && inConflict}<span class="badge warn"><TriangleAlert size={11} /> Conflicts</span>{/if}
             <span class="ab">{#if b.upstream || b.remote}↑ {b.ahead} / ↓ {b.behind}{:else}<span class="faint">no upstream</span>{/if}</span>
@@ -82,8 +111,9 @@
         <div class="row" style="padding:0 16px 10px;flex-wrap:wrap">
           <button class="btn" disabled={cur.current} onclick={() => sw(cur)}><ArrowLeftRight size={16} /> {cur.remote ? 'Check out as local' : 'Switch To'}</button>
           <button class="btn" disabled={cur.current || !current || !!merging} onclick={() => (mergeDlg = true)}><GitMerge size={16} /> Merge into {current?.name ?? 'current'}…</button>
+          <button class="btn" disabled={cur.remote} title={cur.remote ? 'Only local branches can be renamed here' : 'Rename this branch'} onclick={() => openRename(cur)}><Pencil size={16} /> Rename Branch…</button>
           <button class="btn danger" disabled={cur.current || cur.remote} onclick={() => { forceDel = false; delDlg = cur; }}><Trash2 size={16} /> Delete…</button>
-          <Menu items={[{ label: 'Rename branch…', disabled: cur.remote, onclick: () => { renDlg = cur; renNew = cur.name; renRemote = false; renTyped = ''; renErr = ''; } }, { label: 'Set upstream…', disabled: cur.remote, onclick: () => { upVal = cur.upstream ?? ''; upDlg = true; } }, { label: 'Create branch from here…', onclick: () => { nname = ''; nstart = cur.name; createDlg = true; } }, { label: 'Compare with…', onclick: () => { tab = 'compare'; } }]}>{#snippet trigger()}<span class="btn icon"><Ellipsis size={16} /></span>{/snippet}</Menu>
+          <Menu items={[{ label: 'Set upstream…', disabled: cur.remote, onclick: () => { upVal = cur.upstream ?? ''; upDlg = true; } }, { label: 'Create branch from here…', onclick: () => { nname = ''; nstart = cur.name; createDlg = true; } }, { label: 'Compare with…', onclick: () => { tab = 'compare'; } }]}>{#snippet trigger()}<span class="btn icon"><Ellipsis size={16} /></span>{/snippet}</Menu>
         </div>
         <div class="tabs" style="padding:0 14px"><button class="tab" class:active={tab === 'status'} onclick={() => (tab = 'status')}>Status</button><button class="tab" class:active={tab === 'merge'} onclick={() => (tab = 'merge')}>Merge</button><button class="tab" class:active={tab === 'commits'} onclick={() => (tab = 'commits')}>Commits</button><button class="tab" class:active={tab === 'compare'} onclick={() => (tab = 'compare')}>Compare</button></div>
         <div class="pane">
@@ -122,18 +152,24 @@
   {#snippet footer()}<button class="btn" onclick={() => (upDlg = false)}>Cancel</button><button class="btn primary" disabled={!upVal} onclick={setUp}>Set upstream</button>{/snippet}</Dialog>{/if}
 {#if mergeDlg && cur}<ConfirmDialog title="Merge branches?" confirmLabel="Merge locally" danger={false} onconfirm={merge} oncancel={() => (mergeDlg = false)}>Merge <b>{cur.name}</b> into <b>{current?.name}</b>. A local merge commit is created; nothing is pushed. {#if st && !st.clean}<div class="banner warn" style="margin-top:8px">You have uncommitted changes. The merge will be refused to protect them — commit or discard them first.</div>{/if}</ConfirmDialog>{/if}
 {#if renDlg}
-  <Dialog title="Rename branch {renDlg.name}" onclose={() => (renDlg = null)} width={600}>
-    <div><label class="label" for="rnn">New name</label><input id="rnn" class="field mono" bind:value={renNew} spellcheck="false" aria-invalid={!!renNew && (!renValid || renTaken)} />
-      {#if renTaken}<div class="danger" style="font-size:13px">A local branch with this name already exists. Choose another name; nothing will be overwritten.</div>{:else if renNew && renNew !== renDlg.name && !renValid}<div class="danger" style="font-size:13px">That is not a valid Git branch name (no spaces, no <span class="mono">~ ^ : ? * [ \</span>, no leading dash, no <span class="mono">..</span>).</div>{/if}</div>
-    <div class="banner info selectable">Renaming happens <b>on this computer only</b>: your commits, uncommitted files and the working folder are not touched, and other branches are not changed. {#if renDlg.current}This is the branch you are on; you stay on it under its new name.{/if}</div>
+  <Dialog title="Rename branch {renDlg.name}" onclose={() => (renDlg = null)} width={620}>
+    <div class="rn-field"><label class="label" for="rnn">New name</label><input id="rnn" class="field mono" bind:value={renNew} disabled={renLocalDone} spellcheck="false" aria-invalid={!!renNew && !renUnchanged && (!renValid || renTaken)} />
+      {#if renUnchanged}<div class="faint rn-note">Type a new name to enable renaming. This is the branch's current name.</div>
+      {:else if renTaken}<div class="danger rn-note">A local branch named <b>{renNew}</b> already exists. Choose another name; nothing will be overwritten.</div>
+      {:else if !renValid}<div class="danger rn-note">That is not a valid Git branch name: no spaces, no <span class="mono">~ ^ : ? * [ \</span>, no leading dash, no <span class="mono">..</span>.</div>{/if}</div>
+    <div class="rn-scope">
+      <div class="rn-row"><b>On this computer</b><span>{renLocalDone ? 'Done. The branch is now ' : 'The branch will be renamed to '}<span class="mono">{renNew || '…'}</span>. Your commits, uncommitted files and working folder are not touched.{#if renDlg.current} You stay on this branch under its new name.{/if}</span></div>
+      <div class="rn-row"><b>On GitHub</b><span>{#if renRemote}This branch will also be renamed on GitHub, then the old remote-tracking reference is removed and the new branch is tracked.{:else}Not changed. GitHub keeps the old branch name.{/if}</span></div>
+    </div>
     {#if renDlg.is_default}<div class="banner warn selectable"><TriangleAlert size={18} /> <span><b>{renDlg.name} looks like this repository's default branch.</b> Other people's clones, pull requests and build settings may refer to it. Rename it on GitHub only if you coordinate that change.</span></div>{/if}
     {#if canRenRemote}
-      <label class="row"><input type="checkbox" bind:checked={renRemote} /> <span>Also rename it on GitHub <span class="faint">(separate step; GitHub moves open pull requests and, for the default branch, the default)</span></span></label>
-      {#if renRemote}<div><label class="label" for="rnc">Type <b>{renNew}</b> to confirm renaming <b>{renDlg.name}</b> on GitHub</label><input id="rnc" class="field mono" bind:value={renTyped} autocomplete="off" spellcheck="false" />
-        <div class="faint" style="font-size:13px">If the branch is protected or your token lacks permission, GitHub will refuse and the local rename stays in place.</div></div>{/if}
-    {:else}<div class="faint" style="font-size:13px">This branch has no GitHub upstream, so only a local rename is offered.</div>{/if}
+      <label class="row"><input type="checkbox" bind:checked={renRemote} disabled={renLocalDone} /> <span>Also rename it on GitHub <span class="faint">(a separate step; GitHub moves open pull requests)</span></span></label>
+      {#if renRemote}<div class="rn-field"><label class="label" for="rnc">Type <b>{renNew || 'the new name'}</b> to confirm renaming <b>{renDlg.name}</b> on GitHub</label><input id="rnc" class="field mono" bind:value={renTyped} autocomplete="off" spellcheck="false" />
+        <div class="faint rn-note">If the branch is protected or your token lacks permission, GitHub refuses and the local rename stays in place.</div></div>{/if}
+    {:else}<div class="faint rn-note">This branch has no GitHub upstream, so only a local rename is offered.</div>{/if}
     {#if renErr}<div class="banner danger" role="alert">{renErr}</div>{/if}
-    {#snippet footer()}<button class="btn" onclick={() => (renDlg = null)}>Cancel</button><button class="btn primary" disabled={!renValid || renTaken || (renRemote && renTyped !== renNew)} onclick={doRename}>{renRemote ? 'Rename here and on GitHub' : 'Rename locally'}</button>{/snippet}
+    {#if renRemoteErr}<div class="banner warn" role="alert"><TriangleAlert size={18} /> <span>{renRemoteErr}</span></div>{/if}
+    {#snippet footer()}<button class="btn" onclick={() => (renDlg = null)}>{renLocalDone ? 'Close (keep local rename)' : 'Cancel'}</button><button class="btn primary" disabled={renUnchanged || !renValid || renTaken || (renRemote && renTyped !== renNew)} onclick={doRename}>{renLocalDone ? 'Retry GitHub rename' : renRemote ? 'Rename here and on GitHub' : 'Rename locally'}</button>{/snippet}
   </Dialog>
 {/if}
 {#if delDlg}<ConfirmDialog title="Delete branch {delDlg.name}?" confirmLabel="Delete branch" onconfirm={del} oncancel={() => (delDlg = null)}>Deletes the <b>local</b> branch only (the remote is not touched). Git refuses if it has unmerged commits.
@@ -153,4 +189,6 @@
   .tbl { overflow: hidden; } .tr { padding: 8px 12px; border-top: 1px solid var(--border); } .panel2 { border: 1px solid var(--border); border-radius: 8px; background: #0a1522; }
   .steps { margin: 8px 0 0; padding-left: 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 24px; } .lnk { background: none; border: none; color: var(--primary-hover); padding: 0; text-decoration: underline; }
   .kv { display: grid; grid-template-columns: 150px 1fr; gap: 8px 12px; }
+  .rn-field { display: flex; flex-direction: column; gap: 6px; } .rn-note { font-size: 13px; line-height: 1.45; }
+  .rn-scope { border: 1px solid var(--border); border-radius: 8px; background: #0a1522; display: flex; flex-direction: column; } .rn-row { display: grid; grid-template-columns: 130px 1fr; gap: 12px; padding: 10px 14px; line-height: 1.5; } .rn-row + .rn-row { border-top: 1px solid var(--border); }
 </style>

@@ -445,3 +445,33 @@ fn rename_branch_is_local_only_validates_and_preserves_work() {
     a.switch_branch("main").unwrap();
     let o2 = a.rename_branch("main", "trunk").unwrap(); assert!(o2.upstream.as_deref() == Some("origin/main"));
 }
+
+/// Owner finding (§5.2): after a branch is renamed on the remote, a plain fetch used to leave the obsolete
+/// remote-tracking reference. Reconciled fetch prunes it, never touches local branches, and verifies the result.
+#[test]
+fn fetch_reconciled_prunes_renamed_remote_branch_and_keeps_local_work() {
+    let e = env(); let remote = bare(&e, "origin.git");
+    let a = clone_of(&e, &remote, "a");
+    put(&a, "f.txt", "1\n"); commit_all(&a, "base");
+    a.push("origin", "main", true).unwrap();
+    a.write(&["checkout", "-q", "-b", "feature/old"]).unwrap();
+    put(&a, "f.txt", "2\n"); commit_all(&a, "feature work");
+    a.push("origin", "feature/old", true).unwrap();
+    assert!(a.tracking_branches("origin").unwrap().contains(&"feature/old".to_string()));
+    // Rename on the "remote" the way GitHub does (new ref at the same commit, old ref removed).
+    let sha = String::from_utf8(std::process::Command::new("git").arg("-C").arg(&remote).args(["rev-parse", "refs/heads/feature/old"]).output().unwrap().stdout).unwrap();
+    for args in [vec!["update-ref", "refs/heads/feature/new", sha.trim()], vec!["update-ref", "-d", "refs/heads/feature/old"]] {
+        assert!(std::process::Command::new("git").arg("-C").arg(&remote).args(&args).status().unwrap().success());
+    }
+    // The old behaviour: fetch without pruning keeps the stale reference.
+    a.fetch(Some("origin"), false).unwrap();
+    assert!(a.tracking_branches("origin").unwrap().contains(&"feature/old".to_string()), "plain fetch leaves it (the reported defect)");
+    let rep = a.fetch_reconciled("origin").unwrap();
+    assert_eq!(rep.pruned, vec!["feature/old".to_string()]);
+    assert!(rep.stale.is_empty() && rep.verified);
+    let t = a.tracking_branches("origin").unwrap();
+    assert!(t.contains(&"feature/new".to_string()) && !t.contains(&"feature/old".to_string()));
+    // Local branch and its commit are untouched.
+    assert!(a.status().unwrap().branch.as_deref() == Some("feature/old"));
+    assert!(a.log(&LogQuery { limit: 1, ..Default::default() }).unwrap()[0].subject == "feature work");
+}
