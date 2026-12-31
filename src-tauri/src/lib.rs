@@ -100,7 +100,12 @@ async fn sc_open_panel(app: tauri::AppHandle, panel: String, repo: String) -> Re
     let safe_repo: String = repo.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
     let init = format!("window.__SC_PANEL__ = {};", serde_json::json!({ "panel": panel, "repo": safe_repo }));
     let title = match panel.as_str() { "terminal" => "Terminal", "output" => "Output", _ => "Problems" };
-    let mut b = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App("index.html".into())).initialization_script(&init).title(format!("{title} - Cindrix Source Control")).inner_size(820.0, 460.0).min_inner_size(360.0, 200.0).decorations(true).resizable(true);
+    // Derive the new window from the main window's own configuration. On Windows every WebView2 window sharing a user-data folder must be
+    // created with identical environment options; a builder made from scratch differs (observed on native Windows: HRESULT 0x8007139F).
+    let mut cfg = app.config().app.windows.first().cloned().ok_or_else(|| "The main window configuration is missing.".to_string())?;
+    cfg.label = label.clone(); cfg.url = tauri::WebviewUrl::App("index.html".into()); cfg.title = format!("{title} - Cindrix Source Control");
+    cfg.width = 820.0; cfg.height = 460.0; cfg.min_width = Some(360.0); cfg.min_height = Some(200.0); cfg.decorations = true; cfg.resizable = true; cfg.maximized = false; cfg.center = true; cfg.create = true; cfg.x = None; cfg.y = None;
+    let mut b = tauri::WebviewWindowBuilder::from_config(&app, &cfg).map_err(|e| e.to_string())?.initialization_script(&init);
     let mut placed = false;
     if let Some((x, y, w, h)) = load_panel_state(&app, &panel) { if on_a_monitor(&app, x, y, w, h) { b = b.inner_size(w as f64, h as f64).position(x as f64, y as f64); placed = true; } }
     if !placed { b = b.center(); }
