@@ -94,7 +94,7 @@ fn collect_deps(manifest: &toml::Table, ws_deps: &toml::Table) -> Vec<CDep> {
     for (kind, target, tbl) in tables {
         for (name, val) in tbl {
             let mut d = CDep { name: name.clone(), crate_name: name.clone(), kind, target: target.clone(), req: None, path: None, git: false, optional: false, features: vec![], inherited: false };
-            let mut apply = |t: &toml::Table, d: &mut CDep| {
+            let apply = |t: &toml::Table, d: &mut CDep| {
                 if let Some(v) = t.get("version").and_then(|x| x.as_str()) { d.req = Some(v.to_string()); }
                 if let Some(p) = t.get("path").and_then(|x| x.as_str()) { d.path = Some(p.to_string()); }
                 if t.get("git").is_some() { d.git = true; }

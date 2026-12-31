@@ -10,7 +10,7 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 const MAX_BUFFER: usize = 2 * 1024 * 1024;
 
@@ -50,11 +50,18 @@ impl PtyManager {
         let sess = Arc::new(Session { id: id.clone(), label: s.label, shell: s.shell, repo: s.repo, cwd_rel: s.cwd_rel, started: Instant::now(), st: Mutex::new(St::default()), master: Mutex::new(Some(pair.master)), writer: Mutex::new(Some(writer)), killer: Mutex::new(child.clone_killer()), size: Mutex::new((cols, rows)) });
         let s1 = sess.clone();
         std::thread::spawn(move || {
-            let mut r = reader; let mut buf = [0u8; 16 * 1024];
+            let mut r = reader; let mut buf = [0u8; 16 * 1024]; let mut dsr_pending = cfg!(windows); let started = Instant::now();
             loop {
                 match r.read(&mut buf) {
                     Ok(0) | Err(_) => break,
-                    Ok(n) => { let mut st = s1.st.lock().unwrap(); let seq = st.next; st.next += 1; st.bytes += n; st.chunks.push_back((seq, buf[..n].to_vec()));
+                    Ok(mut n) => {
+                        // ConPTY asks the terminal for the cursor position (ESC[6n) at start-up and waits for the answer before it runs the
+                        // shell. Answer that one startup query here, so the shell starts even when no widget is attached yet, and hide it from
+                        // the widget so the widget does not answer a second time (the stray reply would be typed into the shell).
+                        if dsr_pending && started.elapsed() < Duration::from_secs(5) {
+                            if let Some(rest) = strip_startup_dsr(&buf[..n]) { dsr_pending = false; if let Some(w) = s1.writer.lock().unwrap().as_mut() { let _ = w.write_all(b"\x1b[1;1R"); let _ = w.flush(); } n = rest.len(); buf[..n].copy_from_slice(&rest); if n == 0 { continue; } }
+                        } else { dsr_pending = false; }
+                        let mut st = s1.st.lock().unwrap(); let seq = st.next; st.next += 1; st.bytes += n; st.chunks.push_back((seq, buf[..n].to_vec()));
                         while st.bytes > MAX_BUFFER { if let Some((_, c)) = st.chunks.pop_front() { st.bytes -= c.len(); st.dropped += 1; } else { break; } } }
                 }
             }
@@ -98,4 +105,19 @@ impl PtyManager {
         json!(v.iter().map(|s| { let st = s.st.lock().unwrap(); let (c, r) = *s.size.lock().unwrap(); json!({ "id": s.id, "label": s.label, "shell": s.shell, "repo": s.repo, "cwd": s.cwd_rel, "exited": st.exited, "exit_code": st.exit, "cols": c, "rows": r, "elapsed_ms": s.started.elapsed().as_millis() as u64 }) }).collect::<Vec<_>>())
     }
     pub fn kill_all(&self) { let all: Vec<_> = self.sessions.lock().unwrap().values().cloned().collect(); for s in all { let _ = s.killer.lock().unwrap().kill(); *s.master.lock().unwrap() = None; } }
+}
+
+/// Remove the first `ESC [ 6 n` (device status report request) from a chunk; `None` when there is none.
+pub(crate) fn strip_startup_dsr(chunk: &[u8]) -> Option<Vec<u8>> {
+    let q = b"\x1b[6n"; let i = chunk.windows(q.len()).position(|w| w == q)?;
+    let mut v = chunk[..i].to_vec(); v.extend_from_slice(&chunk[i + q.len()..]); Some(v)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn startup_cursor_query_is_found_and_removed_once() {
+        assert_eq!(strip_startup_dsr(b"\x1b[6n").unwrap(), b""); assert_eq!(strip_startup_dsr(b"ab\x1b[6ncd\x1b[6n").unwrap(), b"abcd\x1b[6n");
+        assert!(strip_startup_dsr(b"plain \x1b[31mred").is_none());
+    }
 }

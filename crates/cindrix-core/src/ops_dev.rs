@@ -2,7 +2,6 @@
 //! only executed from an explicit `env.check_tools`; nothing here installs or changes anything.
 use crate::args::Args;
 use crate::error::ApiError;
-use crate::process;
 use crate::service::{Res, Service};
 use cindrix_git::CancelToken;
 use serde_json::{json, Value};
