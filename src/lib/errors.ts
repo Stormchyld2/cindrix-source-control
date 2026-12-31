@@ -6,6 +6,8 @@ export interface Friendly { title: string; hint?: string; screen?: string }
 export function friendly(e: unknown): Friendly {
   const err = (e && typeof e === 'object' && 'kind' in e ? e : { kind: 'internal', message: String(e) }) as ApiError;
   switch (err.kind) {
+    case 'program_not_found': return { title: 'A required program is missing', hint: `${err.message} Open Environment to see what to install; nothing is installed without your confirmation.`, screen: 'environment' };
+    case 'shell_not_found': return { title: 'That shell is not available', hint: `${err.message} Choose another shell, or open Environment to check your tools.`, screen: 'environment' };
     case 'git_missing': return { title: 'Git is not installed', hint: 'Install Git for Windows, then choose Refresh in Settings > Git.', screen: 'settings' };
     case 'identity_missing': return { title: 'Git needs your name and email before it can commit', hint: 'Enter them in Settings > Git, then commit again.', screen: 'settings' };
     case 'nothing_staged': return { title: 'Nothing is staged', hint: 'Tick the files you want to include, then commit.' };

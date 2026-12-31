@@ -4,11 +4,14 @@
   import { app } from '../stores/app.svelte';
   import { dev, type Detected, type StepState } from '../stores/devtasks.svelte';
   import { tools } from '../stores/tools.svelte';
-  import type { TaskDef, SeqDef } from '../types';
+  import { api } from '../api';
+  import type { TaskDef, SeqDef, ToolchainReport } from '../types';
   import Dialog from '../components/Dialog.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   let dirSel = $state('*'); let edit = $state<TaskDef | null>(null); let editIsNew = $state(false); let seqEdit = $state<SeqDef | null>(null); let confirmRun = $state<null | { title: string; lines: string[]; go: () => void }>(null);
-  onMount(() => { void dev.load(); if (!dev.scanned) void dev.scan(); });
+  let tc = $state<ToolchainReport | null>(null);
+  onMount(() => { void dev.load(); if (!dev.scanned) void dev.scan(); const r = app.activeId; if (r) api.env.toolchain(r).then((x) => (tc = x)).catch(() => {}); });
+  const blocking = $derived(tc ? tc.tools.filter((t) => tc!.blocking.includes(t.id)) : []);
   const dirs = $derived([...new Set(dev.projects.map((p) => p.dir))]);
   const shown = $derived(dev.detected.filter((d) => dirSel === '*' || d.cwd === dirSel));
   const CATS: Record<string, string> = { validate: 'Validation', test: 'Testing', build: 'Build', lint: 'Lint & format', other: 'Other scripts' };
@@ -46,6 +49,7 @@
   <div class="top"><div><h2>Code Testing</h2><p class="muted">Run this project's own checks, tests and builds. Scripts are read from your manifests; nothing runs until you press Run. Output goes to the Output panel.</p></div>
     <div class="row"><label for="wd" class="muted">Working directory</label><select id="wd" class="field" bind:value={dirSel}><option value="*">All detected projects</option>{#each dirs as d}<option value={d}>{d || 'Repository root'}</option>{/each}</select></div></div>
   {#if dev.warning}<div class="banner warn">{dev.warning}</div>{/if}
+  {#if blocking.length}<div class="banner warn" role="status" aria-label="Missing prerequisites"><div class="grow"><b>Some prerequisites are not ready:</b> {blocking.map((t) => `${t.label} (${t.state.replace(/_/g, ' ')})`).join(', ')}. Tasks that need them will fail until they are fixed.</div><button class="btn small" onclick={() => app.go('environment')}>Open Environment</button></div>{/if}
 
   <section class="card pad"><h3>Detected scripts</h3>
     {#if !shown.length}<div class="muted">{dev.scanned ? 'No package.json scripts, Cargo project or Python tests were detected here. You can still add your own tasks below.' : 'Scanning…'}</div>{/if}
