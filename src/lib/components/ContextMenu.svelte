@@ -25,7 +25,7 @@
     if (e.key === 'End') { e.preventDefault(); btns.at(-1)?.focus(); }
   }
   function away(e: MouseEvent) { if (ctx.visible && el && !el.contains(e.target as Node)) ctx.close(); }
-  async function run(fn?: () => void | Promise<void>) { ctx.close(); await fn?.(); }
+  async function run(fn?: () => unknown) { ctx.close(); await fn?.(); }
 </script>
 <svelte:window onkeydown={key} onmousedown={away} onblur={() => ctx.close()} onresize={() => ctx.close()} />
 {#if ctx.visible}

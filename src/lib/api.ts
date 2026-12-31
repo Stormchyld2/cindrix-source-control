@@ -134,6 +134,7 @@ export const api = {
     write: (repo: string, path: string, text: string, o: { encoding?: string; expected_mtime_ms?: number; expected_size?: number; overwrite?: boolean }) => c<{ saved: boolean; mtime_ms: number; size: number; hash: string }>('fs.write', { repo, path, text, ...o }),
     create: (repo: string, path: string, kind: 'file' | 'dir') => c<{ path: string }>('fs.create', { repo, path, kind }),
     rename: (repo: string, from: string, to: string) => c<{ path: string }>('fs.rename', { repo, from, to }),
+    copy: (repo: string, from: string, to: string) => c<{ path: string }>('fs.copy', { repo, from, to }),
     remove: (repo: string, path: string) => c<{ trash_id: string; note: string }>('fs.delete', { repo, path, confirmed: true }),
     restore: (trash_id: string) => c<{ restored: string }>('fs.restore', { trash_id }),
     search: (repo: string, a: { query: string; regex: boolean; case: boolean; whole_word: boolean; include: string[] }) => c<T.FsSearchResult>('fs.search', { repo, ...a }),

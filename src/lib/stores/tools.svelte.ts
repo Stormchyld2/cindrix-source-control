@@ -68,12 +68,12 @@ class ToolsState {
       return id;
     } catch (e) { app.fail(e); return null; }
   }
-  async openTerminal(restart = false): Promise<string | null> {
+  async openTerminal(restart = false, cwd?: string): Promise<string | null> {
     const repo = app.activeId; if (!repo) return null; await this.init();
     const cur = this.terminals[repo]; if (cur && !restart && this.runs[cur]?.running) return cur;
     if (cur && restart) { try { await api.proc.cancel(cur); } catch { /* already gone */ } }
     try {
-      const { id } = await api.proc.start(repo, { shell: this.shell, interactive: true, label: 'Terminal' });
+      const { id } = await api.proc.start(repo, { shell: this.shell, interactive: true, label: 'Terminal', ...(cwd ? { cwd } : {}) });
       this.add({ id, label: 'Terminal', shell: this.shell, command: '', cwd: '', repo, modifies: false, running: true, exit_code: null, cancelled: false, timed_out: false, elapsed_ms: 0, started_at: '' }, 'terminal', `${this.shells.find((s) => s.id === this.shell)?.label ?? this.shell} — commands you type run in this repository's folder.\n`);
       this.terminals[repo] = id; return id;
     } catch (e) { app.fail(e); return null; }

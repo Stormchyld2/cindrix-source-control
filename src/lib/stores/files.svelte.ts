@@ -29,6 +29,11 @@ class FilesState {
   recovered = $state<{ path: string; text: string; base_mtime_ms: number | null }[]>([]);
   /** bumps when a model's text changes (for preview/problems consumers) */
   textRev = $state(0);
+  /** Explorer clipboard for Cut/Copy/Paste (file operations only; the OS clipboard is not used for files). */
+  clip = $state<null | { repo: string; path: string; kind: 'file' | 'dir'; cut: boolean }>(null);
+  /** Requests from menus to page-level UI. */
+  historyPath = $state<string | null>(null);
+  searchScope = $state('');
   private monaco: typeof Monaco | null = null;
   private poll: ReturnType<typeof setInterval> | null = null;
 

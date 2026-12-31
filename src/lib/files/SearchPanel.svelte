@@ -6,6 +6,7 @@
   let { onopen }: { onopen: (path: string, line: number, col: number, len: number) => void } = $props();
   let q = $state(''), rep = $state(''), regex = $state(false), cs = $state(false), word = $state(false), inc = $state(''); let res = $state<FsSearchResult | null>(null); let busy = $state(false); let err = $state('');
   let picked = $state<Record<string, boolean>>({}); let showRep = $state(false); let confirmRep = $state(false);
+  $effect(() => { const sc = files.searchScope; if (sc) { inc = sc; files.searchScope = ''; } });
   async function run() {
     const repo = app.activeId; if (!repo || !q) return; busy = true; err = ''; res = null;
     try { res = await api.fs.search(repo, { query: q, regex, case: cs, whole_word: word, include: inc.split(',').map((s) => s.trim()).filter(Boolean) }); picked = Object.fromEntries(res.files.map((f) => [f.path, true])); } catch (e) { err = (e as Error).message; } finally { busy = false; }

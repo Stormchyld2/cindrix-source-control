@@ -116,3 +116,18 @@ fn layout_and_unsaved_buffer_recovery_persist_as_plain_json() {
     let l = t.ok("fs.recovery_list", json!({})); assert_eq!(l["buffers"][0]["text"], "unsaved words"); assert_eq!(l["buffers"][0]["path"], "doc.md");
     t.ok("fs.recovery_clear", json!({"path": "doc.md"})); assert!(t.ok("fs.recovery_list", json!({}))["buffers"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn copy_and_duplicate_never_overwrite_and_stay_inside_the_repository() {
+    let t = t();
+    fs::create_dir_all(t.root.join("dir/sub")).unwrap(); fs::write(t.root.join("dir/sub/a.txt"), "A").unwrap(); fs::write(t.root.join("f.txt"), "F").unwrap();
+    t.ok("fs.copy", json!({"from": "f.txt", "to": "f copy.txt"}));
+    assert_eq!(fs::read_to_string(t.root.join("f copy.txt")).unwrap(), "F");
+    t.ok("fs.copy", json!({"from": "dir", "to": "dir copy"}));
+    assert_eq!(fs::read_to_string(t.root.join("dir copy/sub/a.txt")).unwrap(), "A");
+    assert_eq!(t.c("fs.copy", json!({"from": "f.txt", "to": "f copy.txt"})).unwrap_err().kind, "already_exists");
+    assert_eq!(fs::read_to_string(t.root.join("f copy.txt")).unwrap(), "F", "existing file untouched");
+    assert!(t.c("fs.copy", json!({"from": "dir", "to": "dir/sub/inner"})).is_err(), "folder into itself refused");
+    for bad in ["../x", ".git/HEAD"] { assert_eq!(t.c("fs.copy", json!({"from": "f.txt", "to": bad})).unwrap_err().kind, "invalid_path"); }
+    assert_eq!(t.c("fs.copy", json!({"from": "nope", "to": "z"})).unwrap_err().kind, "not_found");
+}

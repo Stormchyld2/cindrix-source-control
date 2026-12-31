@@ -57,7 +57,9 @@ fn sc_open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
 #[tauri::command]
 fn sc_reveal(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let p = PathBuf::from(&path);
-    if !p.is_absolute() || !p.exists() { return Err("That folder does not exist.".into()); }
+    if !p.is_absolute() || !p.exists() { return Err("That item does not exist.".into()); }
+    // A file is shown selected inside its folder; a folder is opened.
+    if p.is_file() { return tauri_plugin_opener::reveal_item_in_dir(&p).map_err(|e| e.to_string()); }
     tauri_plugin_opener::OpenerExt::opener(&app).open_path(path, None::<&str>).map_err(|e| e.to_string())
 }
 

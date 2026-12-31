@@ -1,4 +1,4 @@
-export interface CtxItem { label?: string; onclick?: () => void | Promise<void>; danger?: boolean; disabled?: boolean; divider?: boolean; hint?: string; checked?: boolean }
+export interface CtxItem { label?: string; onclick?: () => unknown; danger?: boolean; disabled?: boolean; divider?: boolean; hint?: string; checked?: boolean }
 
 /** One application-wide context menu: opened at the pointer (or a given point), clamped to the window, keyboard operable. */
 class ContextMenuStore {

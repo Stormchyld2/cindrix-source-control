@@ -9,6 +9,9 @@
   import ImageViewer from './ImageViewer.svelte';
   import { intelligenceOf } from './monaco';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
+  import { ctx } from '../stores/contextmenu.svelte';
+  import { runtime } from '../host/runtime';
+  import { absolutePath } from './pathops';
   let { group, onstatus, onscroll }: { group: 0 | 1; onstatus?: (s: { line: number; col: number; sel: number } | null) => void; onscroll?: (ratio: number) => void } = $props();
   let host: HTMLDivElement; let editor: Monaco.editor.IStandaloneCodeEditor | null = null; let monaco: typeof Monaco | null = null;
   const g = $derived(files.view?.groups[group] ?? { tabs: [], active: null });
@@ -29,6 +32,15 @@
     editor.onDidChangeCursorPosition((e) => { const s = editor!.getSelection(); onstatus?.({ line: e.position.lineNumber, col: e.position.column, sel: s ? editor!.getModel()?.getValueInRange(s).length ?? 0 : 0 }); });
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { const d = doc; if (d) void files.save(d.key); });
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyS, () => void files.saveAll());
+    // Standard IDE entries in the editor's right-click menu, next to Monaco's own (Cut/Copy/Paste, Go to Definition, Format, Command Palette).
+    const add = (id: string, label: string, order: number, run: (ed: Monaco.editor.ICodeEditor) => void) => editor!.addAction({ id, label, contextMenuGroupId: '9_cindrix', contextMenuOrder: order, run });
+    add('sc.undo', 'Undo', 1, (ed) => { ed.focus(); ed.trigger('menu', 'undo', null); });
+    add('sc.redo', 'Redo', 2, (ed) => { ed.focus(); ed.trigger('menu', 'redo', null); });
+    add('sc.selectAll', 'Select All', 3, (ed) => { ed.focus(); ed.trigger('menu', 'selectAll', null); });
+    add('sc.find', 'Find', 4, (ed) => void ed.getAction('actions.find')?.run());
+    add('sc.replace', 'Replace', 5, (ed) => void ed.getAction('editor.action.startFindReplace')?.run());
+    add('sc.formatSel', 'Format Selection', 6, (ed) => void ed.getAction('editor.action.formatSelection')?.run());
+    add('sc.copyPath', 'Copy File Path', 7, () => { const d = doc; if (d) void navigator.clipboard?.writeText(absolutePath(app.active?.local_path ?? '', d.path)); });
     show();
   });
   onDestroy(() => { stash(); editor?.dispose(); editor = null; });
@@ -49,6 +61,34 @@
   export function trigger(action: string) { editor?.focus(); void editor?.getAction(action)?.run(); }
   export function reveal(line: number, col: number, len = 0) { if (!editor) return; editor.revealLineInCenter(line); editor.setSelection({ startLineNumber: line, startColumn: col, endLineNumber: line, endColumn: col + len }); editor.focus(); }
 
+  /** Close several tabs; if any have unsaved edits, ask once (save all, discard, or cancel). */
+  let closingMany = $state<null | string[]>(null);
+  function closeMany(keys: string[]) {
+    if (!keys.length) return;
+    if (keys.some((k) => files.isDirty(k))) closingMany = keys; else for (const k of keys) files.closeTab(k, group);
+  }
+  async function saveAndCloseMany() { const ks = closingMany!; closingMany = null; for (const k of ks) { if (files.isDirty(k) && !(await files.save(k))) return; files.closeTab(k, group); } }
+  function discardCloseMany() { const ks = closingMany!; closingMany = null; for (const k of ks) files.closeTab(k, group); }
+  function tabMenu(e: MouseEvent, k: string) {
+    const d = files.docs[k]; if (!d) return; const tabs = g.tabs; const i = tabs.indexOf(k); const split = layout.data.split !== 'none';
+    const other: 0 | 1 = group === 0 ? 1 : 0;
+    ctx.open(e, [
+      { label: 'Close', onclick: () => tryClose(k) },
+      { label: 'Close Others', disabled: tabs.length < 2, onclick: () => closeMany(tabs.filter((x) => x !== k)) },
+      { label: 'Close to the Right', disabled: i >= tabs.length - 1, onclick: () => closeMany(tabs.slice(i + 1)) },
+      { label: 'Close All', onclick: () => closeMany([...tabs]) },
+      { divider: true },
+      { label: 'Save', hint: 'Ctrl+S', disabled: !d.dirty, onclick: () => void files.save(k) },
+      { divider: true },
+      { label: split ? 'Move to the Other Group' : 'Split Right', onclick: () => { if (!split) layout.data.split = 'horizontal'; void files.openIn(d.path, other); files.closeTab(k, group); layout.touch(); } },
+      { label: 'Split Down', disabled: split && layout.data.split === 'vertical', onclick: () => { layout.data.split = 'vertical'; void files.openIn(d.path, other); layout.touch(); } },
+      { divider: true },
+      { label: 'Copy Path', onclick: () => void navigator.clipboard?.writeText(absolutePath(app.active?.local_path ?? '', d.path)) },
+      { label: 'Copy Relative Path', onclick: () => void navigator.clipboard?.writeText(d.path) },
+      { label: 'Reveal in File Explorer', onclick: () => runtime().host.reveal(absolutePath(app.active?.local_path ?? '', d.path)).catch(app.fail) },
+      { label: 'File History…', onclick: () => (files.historyPath = d.path) },
+    ], 'Tab actions');
+  }
   function tryClose(key: string) { if (files.isDirty(key)) closing = { key }; else files.closeTab(key, group); }
   async function saveAndClose() { const k = closing!.key; closing = null; if (await files.save(k)) files.closeTab(k, group); }
   function discardAndClose() { const k = closing!.key; closing = null; files.closeTab(k, group); }
@@ -58,7 +98,7 @@
     {#each g.tabs as k (k)}
       {@const d = files.docs[k]}
       {#if d}
-        <div class="tab" class:active={g.active === k} role="tab" aria-selected={g.active === k} title={d.path} tabindex="0" onclick={() => files.activate(k, group)} onkeydown={(e) => { if (e.key === 'Enter') files.activate(k, group); }} onauxclick={(e) => { if (e.button === 1) tryClose(k); }}>
+        <div class="tab" class:active={g.active === k} role="tab" aria-selected={g.active === k} title={d.path} tabindex="0" onclick={() => files.activate(k, group)} onkeydown={(e) => { if (e.key === 'Enter') files.activate(k, group); }} oncontextmenu={(e) => { files.activate(k, group); tabMenu(e, k); }} onauxclick={(e) => { if (e.button === 1) tryClose(k); }}>
           <span class="nm">{fileName(d.path)}</span>
           {#if gitLetter(d.path)}<span class="gl g{gitLetter(d.path)}" title="Git status">{gitLetter(d.path)}</span>{/if}
           {#if d.dirty}<span class="dot" title="Unsaved changes" aria-label="Unsaved changes"><Circle size={9} fill="currentColor" /></span>{/if}
@@ -82,6 +122,12 @@
     {:else if doc.kind === 'missing'}<div class="empty"><b>Could not open {fileName(doc.path)}</b><span>{doc.error}</span><button class="btn small" onclick={() => { const k = doc.key; files.closeTab(k, group); }}>Close tab</button></div>{/if}
   </div>
 </div>
+{#if closingMany}
+  {@const n = closingMany.filter((k) => files.isDirty(k)).length}
+  <ConfirmDialog title="{n} file{n === 1 ? '' : 's'} with unsaved changes" confirmLabel="Save all and close" danger={false} onconfirm={saveAndCloseMany} oncancel={() => (closingMany = null)}>
+    Your edits are not saved yet. <button class="lnk" onclick={discardCloseMany}>Close without saving</button> discards them permanently.
+  </ConfirmDialog>
+{/if}
 {#if closing}
   {@const d = files.docs[closing.key]}
   <ConfirmDialog title="Save changes to {d ? fileName(d.path) : 'this file'}?" confirmLabel="Save and close" danger={false} onconfirm={saveAndClose} oncancel={() => (closing = null)}>

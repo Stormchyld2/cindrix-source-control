@@ -3,6 +3,7 @@
   import { RotateCcw, Square, TerminalSquare } from '@lucide/svelte';
   import { tools } from '../stores/tools.svelte';
   import { app } from '../stores/app.svelte';
+  import { ctx } from '../stores/contextmenu.svelte';
   const id = $derived(app.activeId ? tools.terminals[app.activeId] ?? null : null);
   const run = $derived(id ? tools.runs[id] : null);
   let line = $state(''); let hi = $state(-1); let box: HTMLDivElement; let input: HTMLInputElement;
@@ -15,6 +16,22 @@
     else if (e.key === 'ArrowDown' && hi >= 0) { e.preventDefault(); hi = hi + 1; if (hi >= tools.history.length) { hi = -1; line = ''; } else line = tools.history[hi]; }
     else if (e.key === 'c' && e.ctrlKey && run?.running && !window.getSelection()?.toString()) { e.preventDefault(); void tools.cancel(run.id); }
   }
+  const selected = () => window.getSelection()?.toString() ?? '';
+  function menu(e: MouseEvent) {
+    const sel = selected();
+    ctx.open(e, [
+      { label: 'Copy', disabled: !sel, onclick: () => void navigator.clipboard?.writeText(sel) },
+      { label: 'Paste', onclick: async () => { try { line += await navigator.clipboard.readText(); input?.focus(); } catch { app.toast('error', 'Cannot paste', 'The clipboard is not available.'); } } },
+      { label: 'Select All', onclick: () => { if (!box) return; const r = document.createRange(); r.selectNodeContents(box.querySelector('pre') ?? box); const s = window.getSelection(); s?.removeAllRanges(); s?.addRange(r); } },
+      { divider: true },
+      { label: 'Find in Output…', onclick: () => { const q = prompt('Find in terminal output'); if (q) (window as unknown as { find?: (s: string) => boolean }).find?.(q); } },
+      { label: 'Clear', disabled: !run, onclick: () => { if (run) run.segs.splice(0, run.segs.length); } },
+      { divider: true },
+      { label: 'New Session', onclick: () => void tools.openTerminal(true) },
+      { label: 'Stop Session', disabled: !run?.running, onclick: () => run && void tools.cancel(run.id) },
+      { label: 'Close Panel', onclick: () => { import('../stores/layout.svelte').then(({ layout }) => { layout.data.tools.terminal.mode = 'hidden'; layout.touch(); }); } },
+    ], 'Terminal actions');
+  }
 </script>
 <div class="tp">
   <div class="bar">
@@ -24,7 +41,7 @@
     <button class="btn small" onclick={() => tools.openTerminal(true)}><RotateCcw size={14} /> {run ? 'New session' : 'Start session'}</button>
     <button class="btn small" disabled={!run?.running} title="Stop the shell and anything it started" onclick={() => run && tools.cancel(run.id)}><Square size={14} /> Stop</button>
   </div>
-  <div class="out selectable" bind:this={box} role="log" aria-label="Terminal output" onclick={() => { if (!window.getSelection()?.toString()) input?.focus(); }}>
+  <div class="out selectable" bind:this={box} role="log" aria-label="Terminal output" oncontextmenu={menu} onclick={() => { if (!window.getSelection()?.toString()) input?.focus(); }}>
     {#if !run}<div class="muted pad"><TerminalSquare size={16} /> Type a command below and press Enter to start a session in this repository's folder. Nothing runs until you do. This terminal is line based: programs that take over the screen (editors, pagers) are not supported yet.</div>
     {:else}<pre>{#each run.segs as g}<span class={g.s}>{g.t}</span>{/each}</pre>{/if}
   </div>

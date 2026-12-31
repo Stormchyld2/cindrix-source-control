@@ -181,6 +181,17 @@ impl Service {
                 move_path(&from, &to).map_err(|e| io(e, "Renaming"))?;
                 Ok(json!({ "path": rel_of(&root, &to) }))
             }
+            "fs.copy" => {
+                // Copy or duplicate a file/folder inside the repository. Never overwrites; never copies Git's own folder or links.
+                let (from, to) = (confine(&root, &a.s("from")?, false)?, confine(&root, &a.s("to")?, false)?);
+                if !from.exists() { return Err(ApiError::new("not_found", "The item to copy no longer exists.")); }
+                if to.exists() { return Err(ApiError::new("already_exists", "Something with that name already exists. Nothing was changed.")); }
+                if from.is_dir() && to.starts_with(&from) { return Err(ApiError::invalid("A folder cannot be copied into itself.")); }
+                if let Some(d) = to.parent() { if !d.is_dir() { return Err(ApiError::new("not_found", "The destination folder does not exist.")); } }
+                if fs::symlink_metadata(&from).map(|m| m.file_type().is_symlink()).unwrap_or(false) { return Err(ApiError::invalid("Links are not copied.")); }
+                if from.is_dir() { copy_dir(&from, &to).map_err(|e| io(e, "Copying"))?; } else { fs::copy(&from, &to).map_err(|e| io(e, "Copying"))?; }
+                Ok(json!({ "path": rel_of(&root, &to) }))
+            }
             "fs.delete" => {
                 if !a.b("confirmed") { return Err(ApiError::new("confirmation_required", "Deleting needs explicit confirmation.")); }
                 let p = confine(&root, &a.s("path")?, false)?;

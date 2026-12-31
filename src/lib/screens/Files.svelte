@@ -17,7 +17,7 @@
   import type { FileDiff } from '../types';
 
   let g0: EditorGroup, g1: EditorGroup; let pos = $state<{ line: number; col: number; sel: number } | null>(null);
-  let history = $state<string | null>(null); let diff = $state<FileDiff | null>(null); let diffMsg = $state(''); let layoutMenu = $state(false); let nameDlg = $state(false); let lname = $state('');
+  const history = $derived(files.historyPath); let diff = $state<FileDiff | null>(null); let diffMsg = $state(''); let layoutMenu = $state(false); let nameDlg = $state(false); let lname = $state('');
   let mdText = $state(''); let ratio = $state(0); let syncFrom: 'editor' | 'preview' | null = null; let syncTimer: ReturnType<typeof setTimeout>;
   const fromEditor = (r: number) => { if (syncFrom === 'preview') return; syncFrom = 'editor'; ratio = r; clearTimeout(syncTimer); syncTimer = setTimeout(() => (syncFrom = null), 150); };
   const fromPreview = (r: number) => { if (syncFrom === 'editor') return; syncFrom = 'preview'; ratio = r; focusedGroup()?.setRatio(r); clearTimeout(syncTimer); syncTimer = setTimeout(() => (syncFrom = null), 150); };
@@ -61,7 +61,7 @@
     <button class="btn small icon" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!doc || doc.kind !== 'text'} onclick={() => focusedGroup()?.trigger('redo')}><Redo2 size={17} /></button>
     <button class="btn small" disabled={!doc || doc.kind !== 'text'} title="Save this file and review it in Changes. Nothing is staged." onclick={commit}><GitCommitHorizontal size={16} /> Commit…</button>
     <button class="btn small icon" aria-label="Changes since last commit" title="Compare with the last commit" disabled={!doc || doc.kind !== 'text'} onclick={showDiff}><DiffIcon size={17} /></button>
-    <button class="btn small icon" aria-label="File history" title="File history and restore" disabled={!doc || doc.kind === 'missing'} onclick={() => (history = doc!.path)}><HistoryIcon size={17} /></button>
+    <button class="btn small icon" aria-label="File history" title="File history and restore" disabled={!doc || doc.kind === 'missing'} onclick={() => (files.historyPath = doc!.path)}><HistoryIcon size={17} /></button>
     <button class="btn small icon" aria-label="Find in file" title="Find (Ctrl+F)" disabled={!doc || doc.kind !== 'text'} onclick={() => focusedGroup()?.trigger('actions.find')}><Search size={17} /></button>
     <button class="btn small" disabled={!doc || doc.kind !== 'text'} title="Find and replace in this file (Ctrl+H)" onclick={() => focusedGroup()?.trigger('editor.action.startFindReplace')}>Replace</button>
     <span class="grow"></span>
@@ -106,7 +106,7 @@
     <span class="grow"></span>{#if files.dirtyCount}<span class="w">{files.dirtyCount} unsaved</span>{/if}
   </div>
 </div>
-{#if history}<FileHistoryDialog path={history} onclose={() => (history = null)} />{/if}
+{#if history}<FileHistoryDialog path={history} onclose={() => (files.historyPath = null)} />{/if}
 {#if showD && doc}
   <Dialog title="{doc.path} vs last commit" onclose={() => (showD = false)} width={980}>{#if diff && diff.hunks.length}<DiffView {diff} mode="unified" />{:else}<div class="muted">{diffMsg || 'Loading…'}</div>{/if}<div class="muted small">Compares the saved file on disk. Save first to include recent edits.</div>
     {#snippet footer()}<button class="btn" onclick={() => (showD = false)}>Close</button>{/snippet}</Dialog>
