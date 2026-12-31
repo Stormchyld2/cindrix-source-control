@@ -64,6 +64,7 @@ impl Service {
                     let mut cur = serde_json::to_value(&s.preferences).unwrap();
                     if let (Some(c), Some(p)) = (cur.as_object_mut(), patch.as_object()) { for (k, v) in p { if c.contains_key(k) { c.insert(k.clone(), v.clone()); } } }
                     s.preferences = serde_json::from_value(cur).map_err(|e| cindrix_store::StoreError::Invalid(e.to_string()))?;
+                    s.preferences.editor = std::mem::take(&mut s.preferences.editor).sanitized();
                     Ok(())
                 })?;
                 Ok(json!(self.settings()?.0.preferences))

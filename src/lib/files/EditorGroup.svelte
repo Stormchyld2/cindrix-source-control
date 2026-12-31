@@ -8,6 +8,8 @@
   import { fileName } from '../format';
   import ImageViewer from './ImageViewer.svelte';
   import { intelligenceOf } from './monaco';
+  import { api } from '../api';
+  import { COMMANDS, DEFAULT_EDITOR, chordFor, eventChord, monacoOptions, monacoTheme } from './editorConfig';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import { ctx } from '../stores/contextmenu.svelte';
   import { runtime } from '../host/runtime';
@@ -20,18 +22,30 @@
   let shownKey: string | null = null;
   const gitLetter = (path: string) => { const c = app.status?.changes.find((x) => x.path === path); return !c ? '' : c.conflicted ? '!' : (c.staged !== 'none' ? c.staged : c.unstaged)[0].toUpperCase(); };
 
+  const E = $derived(app.prefs?.editor ?? DEFAULT_EDITOR);
+  async function run(id: string) {
+    const d = doc; const c = COMMANDS.find((x) => x.id === id); if (!editor || !c) return;
+    if (id === 'save') { if (!d) return; if (E.format_on_save) { try { await editor.getAction('editor.action.formatDocument')?.run(); } catch { /* no formatter for this language: save as is */ } } void files.save(d.key); }
+    else if (id === 'saveAll') void files.saveAll();
+    else if (id === 'toggleWordWrap') { if (app.prefs) void api.app.updatePrefs({ editor: { ...E, word_wrap: E.word_wrap === 'off' ? 'on' : 'off' } }).then((r) => { app.prefs = r; }); }
+    else if (c.monacoAction) void editor.getAction(c.monacoAction)?.run();
+  }
   onMount(async () => {
     monaco = await files.ensureMonaco();
     editor = monaco.editor.create(host, {
-      theme: app.prefs?.theme === 'light' ? 'cindrix-light' : 'cindrix-dark', automaticLayout: true, minimap: { enabled: true }, folding: true, bracketPairColorization: { enabled: true }, matchBrackets: 'always',
-      autoIndent: 'full', formatOnPaste: false, multiCursorModifier: 'alt', scrollBeyondLastLine: false, renderWhitespace: 'selection', fontFamily: "'Cascadia Code', Consolas, 'Courier New', monospace", fontSize: 14, lineNumbers: 'on',
-      wordWrap: 'off', smoothScrolling: false, mouseWheelZoom: true, model: null, 'semanticHighlighting.enabled': true, tabSize: 2, quickSuggestions: true,
+      automaticLayout: true, folding: true, matchBrackets: 'always', autoIndent: 'full', multiCursorModifier: 'alt', scrollBeyondLastLine: false, mouseWheelZoom: true, model: null, 'semanticHighlighting.enabled': true, quickSuggestions: true,
+      ...monacoOptions(E), theme: monacoTheme(E.theme),
     });
     editor.onDidScrollChange(() => { if (!editor) return; const max = editor.getScrollHeight() - editor.getLayoutInfo().height; onscroll?.(max > 0 ? editor.getScrollTop() / max : 0); });
     editor.onDidFocusEditorText(() => { const v = files.ensureView(); if (v) v.activeGroup = group; });
     editor.onDidChangeCursorPosition((e) => { const s = editor!.getSelection(); onstatus?.({ line: e.position.lineNumber, col: e.position.column, sel: s ? editor!.getModel()?.getValueInRange(s).length ?? 0 : 0 }); });
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { const d = doc; if (d) void files.save(d.key); });
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyS, () => void files.saveAll());
+    // Keyboard shortcuts are configurable (Settings > Editor): one dispatcher handles every editor command so rebinding is exact.
+    editor.onKeyDown((ke) => {
+      const chord = eventChord(ke.browserEvent); if (!chord) return;
+      const custom = E.keybindings; const hit = COMMANDS.find((c) => chordFor(c, custom).toLowerCase() === chord.toLowerCase());
+      const orphan = !hit && COMMANDS.find((c) => custom[c.id] && c.default.toLowerCase() === chord.toLowerCase() && !COMMANDS.some((o) => chordFor(o, custom).toLowerCase() === chord.toLowerCase()));
+      if (hit) { ke.preventDefault(); ke.stopPropagation(); void run(hit.id); } else if (orphan) { ke.preventDefault(); ke.stopPropagation(); /* the old default of a rebound command does nothing */ }
+    });
     // Standard IDE entries in the editor's right-click menu, next to Monaco's own (Cut/Copy/Paste, Go to Definition, Format, Command Palette).
     const add = (id: string, label: string, order: number, run: (ed: Monaco.editor.ICodeEditor) => void) => editor!.addAction({ id, label, contextMenuGroupId: '9_cindrix', contextMenuOrder: order, run });
     add('sc.undo', 'Undo', 1, (ed) => { ed.focus(); ed.trigger('menu', 'undo', null); });
@@ -55,7 +69,7 @@
     if (m && key) { const vs = viewStateOf(key); if (vs) editor.restoreViewState(vs); editor.focus(); }
   }
   $effect(() => { doc?.key; doc?.kind; untrack(() => show()); });
-  $effect(() => { const t = app.prefs?.theme; if (monaco) monaco.editor.setTheme(t === 'light' ? 'cindrix-light' : 'cindrix-dark'); });
+  $effect(() => { const e = E; if (monaco && editor) { editor.updateOptions(monacoOptions(e)); monaco.editor.setTheme(monacoTheme(e.theme)); } });
   export function setRatio(r: number) { if (!editor) return; const max = editor.getScrollHeight() - editor.getLayoutInfo().height; if (max > 0 && Math.abs(editor.getScrollTop() / max - r) > 0.02) editor.setScrollTop(r * max); }
   export function focusEditor() { editor?.focus(); }
   export function trigger(action: string) { editor?.focus(); void editor?.getAction(action)?.run(); }

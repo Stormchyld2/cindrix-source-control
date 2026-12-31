@@ -53,6 +53,54 @@ pub fn ensure_data_dir(dir: &Path) -> Result<()> {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
+pub struct EditorPrefs {
+    pub font_family: String,
+    pub font_size: u32,
+    pub tab_size: u32,
+    pub insert_spaces: bool,
+    /// `off` | `on` | `bounded`
+    pub word_wrap: String,
+    pub minimap: bool,
+    /// `on` | `off` | `relative`
+    pub line_numbers: String,
+    /// `none` | `selection` | `boundary` | `all`
+    pub render_whitespace: String,
+    /// `cindrix-dark` | `cindrix-light` | `high-contrast` | `classic-dark`
+    pub theme: String,
+    pub format_on_save: bool,
+    pub format_on_paste: bool,
+    pub bracket_colors: bool,
+    pub ligatures: bool,
+    pub smooth_scrolling: bool,
+    /// Command id -> chord such as `Ctrl+Shift+S`. Only commands the editor defines are kept; anything else is dropped on save.
+    pub keybindings: std::collections::BTreeMap<String, String>,
+}
+impl Default for EditorPrefs {
+    fn default() -> Self {
+        EditorPrefs { font_family: "'Cascadia Code', Consolas, 'Courier New', monospace".into(), font_size: 14, tab_size: 2, insert_spaces: true, word_wrap: "off".into(), minimap: true,
+            line_numbers: "on".into(), render_whitespace: "selection".into(), theme: "cindrix-dark".into(), format_on_save: false, format_on_paste: false, bracket_colors: true,
+            ligatures: false, smooth_scrolling: false, keybindings: Default::default() }
+    }
+}
+pub const EDITOR_COMMANDS: &[&str] = &["save", "saveAll", "find", "replace", "goToLine", "formatDocument", "commandPalette", "toggleWordWrap", "commentLine"];
+impl EditorPrefs {
+    /// Clamp every value to what the editor supports, so a hand-edited settings file can never produce an unusable editor.
+    pub fn sanitized(mut self) -> Self {
+        let d = EditorPrefs::default();
+        self.font_size = self.font_size.clamp(8, 40); self.tab_size = self.tab_size.clamp(1, 16);
+        let pick = |v: &str, ok: &[&str], dflt: &str| if ok.contains(&v) { v.to_string() } else { dflt.to_string() };
+        self.word_wrap = pick(&self.word_wrap, &["off", "on", "bounded"], "off"); self.line_numbers = pick(&self.line_numbers, &["on", "off", "relative"], "on");
+        self.render_whitespace = pick(&self.render_whitespace, &["none", "selection", "boundary", "all"], "selection");
+        self.theme = pick(&self.theme, &["cindrix-dark", "cindrix-light", "high-contrast", "classic-dark"], "cindrix-dark");
+        self.font_family = self.font_family.chars().filter(|c| !c.is_control() && !";{}<>".contains(*c)).take(200).collect::<String>().trim().to_string();
+        if self.font_family.is_empty() { self.font_family = d.font_family; }
+        self.keybindings.retain(|k, v| EDITOR_COMMANDS.contains(&k.as_str()) && v.len() <= 40 && v.chars().all(|c| c.is_ascii_alphanumeric() || "+-=[];',./\\ ".contains(c)));
+        self
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
 pub struct Preferences {
     pub theme: String,
     pub interface_scale: u32,
@@ -78,6 +126,8 @@ pub struct Preferences {
     pub nav_collapsed: bool,
     /// Optional modules the user switched off in Settings (ids: files, environment, code_testing, panels). Data is never deleted by turning one off.
     pub disabled_modules: Vec<String>,
+    /// Code editor configuration (font, indentation, theme, behaviour, keyboard shortcuts).
+    pub editor: EditorPrefs,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -85,7 +135,7 @@ impl Default for Preferences {
             theme: "dark-cindrix".into(), interface_scale: 100, diff_view: "side-by-side".into(), default_branch_name: "main".into(),
             workspace_location: String::new(), default_repo_view: "list".into(), restore_last_workspace: true, check_updates: false,
             confirm_destructive: true, file_icons: true, show_ahead_behind: true, auto_refresh: true, git_path: None,
-            pull_strategy: "merge".into(), git_user_name: String::new(), git_user_email: String::new(), git_transport: "app-token".into(), github_client_id: String::new(), last_screen: "repositories".into(), nav_collapsed: true, disabled_modules: vec![],
+            pull_strategy: "merge".into(), git_user_name: String::new(), git_user_email: String::new(), git_transport: "app-token".into(), github_client_id: String::new(), last_screen: "repositories".into(), nav_collapsed: true, disabled_modules: vec![], editor: EditorPrefs::default(),
         }
     }
 }
@@ -226,6 +276,15 @@ impl Settings {
 mod tests {
     use super::*;
     fn m(id: &str, p: &str) -> RepoMapping { RepoMapping { id: id.into(), display_name: id.into(), local_path: p.into(), remote_full_name: None, remote_url: None, auto_open: false, added_at: "t".into(), last_opened: None } }
+    #[test]
+    fn editor_prefs_are_clamped_and_unknown_shortcuts_dropped() {
+        let mut e = EditorPrefs { font_size: 400, tab_size: 0, word_wrap: "sideways".into(), theme: "neon".into(), font_family: "Fira; } body {".into(), ..Default::default() };
+        e.keybindings.insert("save".into(), "Ctrl+Alt+S".into()); e.keybindings.insert("rm -rf".into(), "Ctrl+X".into()); e.keybindings.insert("find".into(), "Ctrl+<script>".into());
+        let c = e.sanitized();
+        assert_eq!((c.font_size, c.tab_size, c.word_wrap.as_str(), c.theme.as_str()), (40, 1, "off", "cindrix-dark"));
+        assert!(!c.font_family.contains(';') && !c.font_family.contains('}')); assert_eq!(c.keybindings.len(), 1); assert!(c.keybindings.contains_key("save"));
+        let old: Preferences = serde_json::from_str(r#"{"theme":"x"}"#).unwrap(); assert_eq!(old.editor, EditorPrefs::default(), "settings files from older versions load with editor defaults");
+    }
     #[test]
     fn data_dir_created_then_reused_without_touching_existing_data() {
         let d = tempfile::tempdir().unwrap(); let dir = d.path().join("CindrixData").join("nested");

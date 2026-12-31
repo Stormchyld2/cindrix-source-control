@@ -1,5 +1,6 @@
 <script lang="ts">
   import Github from '../components/Github.svelte';
+  import EditorSettings from '../files/EditorSettings.svelte';
   import { Settings as Cog, Code, Folder, CirclePlay, Monitor, Shield, Info, Check, CircleCheck, Plus, Pencil, Trash2, RefreshCw, ExternalLink, Play, FileSearch, ShieldCheck, TriangleAlert, Link2 } from '@lucide/svelte';
   import { app } from '../stores/app.svelte';
   import { api } from '../api';
@@ -12,9 +13,9 @@
   import type { MappingSummary, Preferences } from '../types';
 
   import type { Component } from 'svelte';
-  type Tab = 'general' | 'git' | 'github' | 'repos' | 'actions' | 'interface' | 'security' | 'about';
+  type Tab = 'general' | 'editor' | 'git' | 'github' | 'repos' | 'actions' | 'interface' | 'security' | 'about';
   let tab = $state<Tab>('general');
-  const tabs: [Tab, string, Component<any>][] = [['general', 'General', Cog], ['git', 'Git', Code], ['github', 'GitHub', Github], ['repos', 'Repositories', Folder], ['actions', 'Actions', CirclePlay], ['interface', 'Interface', Monitor], ['security', 'Security', Shield], ['about', 'About', Info]];
+  const tabs: [Tab, string, Component<any>][] = [['general', 'General', Cog], ['git', 'Git', Code], ['github', 'GitHub', Github], ['repos', 'Repositories', Folder], ['actions', 'Actions', CirclePlay], ['editor', 'Editor', Code], ['interface', 'Interface', Monitor], ['security', 'Security', Shield], ['about', 'About', Info]];
   const p = $derived(app.prefs);
   const save = async (patch: Partial<Preferences>) => { const r = await app.run('Saving', () => api.app.updatePrefs(patch), { refresh: false }); if (r) { app.prefs = r; applyScale(); } };
   const applyScale = () => { document.documentElement.style.zoom = String((app.prefs?.interface_scale ?? 100) / 100); };
@@ -157,6 +158,7 @@
   {#if p}
   <div class="body" class:three={tab === 'general'}>
     {#if tab === 'general'}<div class="colm">{@render appCard()}</div><div class="colm">{@render gitCard()}{@render ghCard()}</div><div class="colm">{@render mapCard()}{@render sysCard()}</div>
+    {:else if tab === 'editor'}<div class="one"><EditorSettings /></div>
     {:else if tab === 'git'}<div class="one">{@render gitCard()}</div>
     {:else if tab === 'github'}<div class="one">{@render ghCard()}</div>
     {:else if tab === 'repos'}<div class="one">{@render mapCard()}</div>

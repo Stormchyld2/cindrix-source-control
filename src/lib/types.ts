@@ -44,6 +44,12 @@ export interface Preferences {
   default_repo_view: 'list' | 'grid'; restore_last_workspace: boolean; check_updates: boolean; confirm_destructive: boolean; file_icons: boolean;
   show_ahead_behind: boolean; auto_refresh: boolean; git_path: string | null; pull_strategy: 'merge' | 'rebase' | 'ff_only';
   git_user_name: string; git_user_email: string; git_transport: 'app-token' | 'git-helper'; github_client_id: string; last_screen: string; nav_collapsed: boolean; disabled_modules: string[];
+  editor: EditorPrefs;
+}
+export interface EditorPrefs {
+  font_family: string; font_size: number; tab_size: number; insert_spaces: boolean; word_wrap: 'off' | 'on' | 'bounded'; minimap: boolean; line_numbers: 'on' | 'off' | 'relative';
+  render_whitespace: 'none' | 'selection' | 'boundary' | 'all'; theme: 'cindrix-dark' | 'cindrix-light' | 'high-contrast' | 'classic-dark'; format_on_save: boolean; format_on_paste: boolean;
+  bracket_colors: boolean; ligatures: boolean; smooth_scrolling: boolean; keybindings: Record<string, string>;
 }
 export interface GitInfo { installed: boolean; version?: string; path?: string; error?: string; remediation?: string }
 export interface AppInfo { version: string; git: GitInfo; credential_backend: string; credentials_secure: boolean; settings_path: string; settings_warning: string | null; os: string; arch: string }
