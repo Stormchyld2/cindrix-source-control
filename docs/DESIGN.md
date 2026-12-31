@@ -7,7 +7,7 @@ The owner approved the supplied mockups (Repositories, Dashboard, Changes, Histo
 - Left navigation: Repositories, Changes (with live count badge), History, Branches, Actions, Releases; Settings and the Workspace switcher pinned at the bottom. Active item uses the filled blue state.
 - Repository header on every repository screen: name, `owner / repo`, branch switcher, Fetch, Pull, Push (blue primary). Push is always an explicit user action.
 - Screens use bordered panels on the app background, a segmented tab strip under the header, compact summary cards (Branches, Releases) and a split list/detail layout (History, Branches, Changes).
-- Tokens live in `src/lib/styles/tokens.css`, shared rules in `base.css`. Key values: app `#08131f`, sidebar `#06101c`, panel `#0c1927`, primary `#0191f9`, active nav `#005594`, ok `#22b949`, warn `#f9bf1a`, diff add `#14462a`, diff delete `#4a212a`. Typography is the system UI stack at 14px base; monospace for paths, hashes and diffs.
+- Tokens live in `src/lib/styles/tokens.css`, shared rules in `base.css`. Key values: app/workspace `#080E16` (owner-specified 2026-12-31; was `#08131f`), sidebar `#06101c`, panel `#0c1927`, primary `#0191f9`, active nav `#005594`, ok `#22b949`, warn `#f9bf1a`, diff add `#14462a`, diff delete `#4a212a`. Typography is the system UI stack at 14px base; monospace for paths, hashes and diffs.
 
 ## Deliberate differences from the mockups (honest list)
 - The logo is a placeholder "C" mark; the official artwork was not available at usable resolution.

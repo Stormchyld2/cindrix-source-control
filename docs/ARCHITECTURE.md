@@ -12,6 +12,18 @@ Reusable parts are host-independent so Cindrix Codex (and later Imprint) can emb
 | Host (standalone) | `src-tauri` | Tauri 2 shell: window, native pickers, open-URL, reveal. Exposes `sc_call` and `sc_cancel`. `sc-devserver` is a loopback HTTP bridge used by tests only. |
 | UI | `src/` | Svelte 5 + TypeScript. Host contracts in `src/lib/host/types.ts` (`Bridge`, `HostAdapter`: active project, path pickers, unsaved-work confirmation, notifications, settings). A Codex host supplies its own adapter. |
 
+### Added in the 2026-12-31 remediation round
+| Piece | Location | Notes |
+|---|---|---|
+| Identity | `crates/cindrix-core/src/summary.rs`, `src/lib/identity.ts` | A workspace's GitHub identity comes from the live remote URL (never the folder name); several workspaces per remote; stored mappings are reconciled and saved |
+| Dependency graph | `crates/cindrix-core/src/deps.rs` | Cargo workspace aware (members, exclude, inherited workspace dependencies); versions resolve through the member's own lockfile entry; npm/pnpm/yarn lockfile graphs; transitive children loaded lazily |
+| Toolchain | `crates/cindrix-core/src/toolchain.rs` | Detection beyond `PATH`, project requirements, install/PATH plans, SHA-256-verified downloads from allow-listed hosts (explicit confirmation required), session `PATH` refresh |
+| Interactive terminal | `crates/cindrix-core/src/pty.rs`, `src/lib/tools/` | portable-pty (ConPTY on Windows) owned by the service; output ring buffer polled by any window; xterm.js widget; start-up cursor query answered by the service |
+| Native panel windows | `src-tauri/src/lib.rs` (`sc_open_panel`), `src/PanelWindow.svelte` | Secondary Tauri windows over the same `Service`; bounds saved to `panel-windows.json` and validated against connected monitors |
+| Remote browsing | `crates/cindrix-github` `contents`, `src/lib/files/RemoteBrowser.svelte` | GET only; text up to 1 MB; nothing cloned |
+| Editor settings and extensions | `crates/cindrix-store` (`EditorPrefs`, sanitised), `crates/cindrix-core/src/extensions.rs`, `src/lib/files/editorConfig.ts` | Declarative, licence-gated; see [LANGUAGE-AND-EXTENSION-ARCHITECTURE.md](LANGUAGE-AND-EXTENSION-ARCHITECTURE.md) |
+| Page layout | `src/App.svelte`, `src/lib/tools/ToolHost.svelte` | `.main` is a column: a scrollable `.page` region and, on Files/Environment/Code Testing only, the tool dock as its own row |
+
 ## Security and trust boundaries
 - No SQL or SQLite anywhere (JSON + filesystem only).
 - Tokens go to Git through `GIT_ASKPASS` (the app exe re-invoked with `--askpass`) with values in the environment, never argv, and `credential.helper` blanked. Tokens never appear in settings, logs, errors or process arguments (`redact()` covers URL credentials and GitHub token shapes).

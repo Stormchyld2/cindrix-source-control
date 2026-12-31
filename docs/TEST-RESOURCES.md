@@ -52,3 +52,7 @@ gh api -X DELETE repos/Stormchyld2/cindrix-source-control/actions/artifacts/<id>
 Before step 3, check the local branch for commits that exist nowhere else: `git log origin/owner-acceptance-test..owner-acceptance-test` (empty output means nothing unpublished). Do not delete `claude/project-thread-hanja9` or close PR #1 until you have accepted or rejected the work.
 
 The application itself offers the safe versions of these actions: **Releases** (delete local/remote tag with typed confirmation, delete draft release) and **Branches** (delete with merge-state warning). Using the app for cleanup doubles as acceptance testing of those features.
+
+## Resources created by the 2026-12-31 remediation round
+
+No new remote (GitHub) resources were created. Remote repository browsing reads only. Local test resources: end-to-end scripts write under `E2E_ROOT` (a temporary folder) only; the isolated toolchain test installs Rust into a temporary sandbox (`CARGO_HOME`/`RUSTUP_HOME` inside a temp folder, asserted before the installer runs) and removes it afterwards; the packaged-app terminal check creates `pk-terminal-repo` next to the CI data folder on the runner. The existing remote testing resources listed above are unchanged and still need separate authorization to delete.
