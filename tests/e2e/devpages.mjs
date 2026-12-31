@@ -26,9 +26,24 @@ await step('dependency tree shows declared / resolved provenance, filters, and n
   await tree.getByLabel('Search dependencies').fill('left'); await page.waitForTimeout(200); assert.equal(await tree.locator('[role="treeitem"]').count(), 1); await tree.getByLabel('Search dependencies').fill('');
   assert.equal((await procs()).length, 0);
 });
-await step('Check tools runs read-only version checks on request', async () => {
-  await page.getByRole('button', { name: 'Check tools' }).click(); await page.waitForSelector('table[aria-label="Tools"]');
-  const t = await page.locator('table[aria-label="Tools"]').innerText(); assert.match(t, /Git/); assert.match(t, /git version/); assert.match(t, /Node\.js/);
+await step('toolchain table detects real tools with versions and explains why each is required', async () => {
+  const tbl = page.locator('table[aria-label="Tools"]'); await tbl.waitFor(); const t = await tbl.innerText();
+  assert.match(t, /Git/); assert.match(t, /\d+\.\d+\.\d+/); assert.match(t, /Node\.js/); assert.match(t, /Every repository operation uses Git|package\.json projects run on Node/);
+  assert.equal((await procs()).length, 0, 'detection starts no long-running process');
+});
+await step('an install plan lists every required field and starts nothing until confirmed', async () => {
+  const pj = path.join(work, 'package.json'); const orig = fs.readFileSync(pj, 'utf8');
+  try {
+    const j = JSON.parse(orig); j.engines = { node: '>=999' }; fs.writeFileSync(pj, JSON.stringify(j, null, 2));
+    await page.getByRole('button', { name: 'Rescan', exact: true }).click(); const row = page.locator('table[aria-label="Tools"] tr', { hasText: 'Node.js' }).first();
+    await row.getByText('Incompatible version').waitFor({ timeout: 20000 });
+    await row.getByRole('button', { name: /Update/ }).click(); const d = page.getByRole('dialog'); await d.waitFor(); const t = await d.innerText();
+    for (const w of ['Official source', 'Mechanism', 'Command', 'Destination', 'Network', 'Administrator', 'What changes', 'Restart', '>=999']) assert.ok(t.includes(w), `plan lacks ${w}: ${t}`);
+    await d.getByRole('button', { name: 'Cancel' }).click(); assert.equal((await procs()).length, 0, 'cancel starts nothing');
+    // A project install is blocked, with a route to the fix, while its prerequisite is not ready.
+    await page.getByRole('button', { name: /Install dependencies/ }).click(); await page.waitForTimeout(400); assert.equal(await page.getByRole('dialog').count(), 0, 'blocked install must not open a run dialog');
+    assert.match(await page.locator('.toasts, [role="alert"], [role="status"]').allInnerTexts().then((x) => x.join(' ')), /prerequisite|not ready/i);
+  } finally { fs.writeFileSync(pj, orig); await page.getByRole('button', { name: 'Rescan', exact: true }).click(); await page.waitForTimeout(1500); }
 });
 await step('install remediation shows the exact command and does nothing when cancelled', async () => {
   await page.getByRole('button', { name: /Install dependencies/ }).click(); const d = page.getByRole('dialog'); await d.waitFor();

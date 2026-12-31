@@ -13,7 +13,7 @@ const MAX_CHILDREN: usize = 400;
 
 fn read(p: &Path) -> Option<String> { let md = fs::metadata(p).ok()?; if md.len() > 32 * 1024 * 1024 { return None; } fs::read_to_string(p).ok() }
 fn rel(root: &Path, p: &Path) -> String { let r = p.strip_prefix(root).unwrap_or(p).to_string_lossy().replace('\\', "/"); if r.is_empty() { ".".into() } else { r } }
-fn find_dirs(root: &Path, dir: &Path, file: &str, depth: usize, out: &mut Vec<PathBuf>) {
+pub(crate) fn find_dirs(root: &Path, dir: &Path, file: &str, depth: usize, out: &mut Vec<PathBuf>) {
     if dir.join(file).is_file() { out.push(dir.to_path_buf()); }
     if depth >= MAX_DEPTH { return; }
     let Ok(rd) = fs::read_dir(dir) else { return };
@@ -224,7 +224,7 @@ pub fn cargo_children(root: &Path, dir: &str, id: &str) -> Value {
 
 // ───────────────────────────── Node ─────────────────────────────
 
-fn npm_req_ok(req: &str, ver: &str) -> Option<bool> {
+pub(crate) fn npm_req_ok(req: &str, ver: &str) -> Option<bool> {
     let v = semver::Version::parse(ver.split(['+', '(']).next()?.trim()).ok()?;
     let r = req.trim();
     if r.is_empty() || r == "*" || r == "latest" || r == "x" { return Some(true); }

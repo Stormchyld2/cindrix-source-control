@@ -36,7 +36,7 @@ class DevTasks {
   });
 
   private wait(runId: string) { return new Promise<void>((res) => { const t = setInterval(() => { if (!tools.runs[runId]?.running) { clearInterval(t); res(); } }, 150); }); }
-  async runDef(key: string, label: string, d: { program?: string; args?: string[]; command?: string; shell?: string; cwd?: string; modifies?: boolean; confirmed?: boolean; timeout_secs?: number }): Promise<boolean> {
+  async runDef(key: string, label: string, d: { program?: string; args?: string[]; command?: string; shell?: string; cwd?: string; modifies?: boolean; confirmed?: boolean; timeout_secs?: number; env?: Record<string, string> }): Promise<boolean> {
     const id = await tools.runTask({ label, ...d }); if (!id) { this.results[key] = { ok: false, at: Date.now(), exit: null, runId: '' }; return false; }
     await this.wait(id); const r = tools.runs[id]; const ok = !!r && r.exit_code === 0 && !r.cancelled && !r.timed_out;
     this.results[key] = { ok, at: Date.now(), exit: r?.exit_code ?? null, runId: id }; return ok;

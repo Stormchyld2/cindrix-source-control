@@ -83,11 +83,6 @@ fn scan(root: &Path, dir: &Path, depth: usize, out: &mut Vec<Value>) {
     let Ok(rd) = fs::read_dir(dir) else { return }; let mut subs: Vec<_> = rd.flatten().filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false)).collect(); subs.sort_by_key(|e| e.file_name());
     for e in subs { let n = e.file_name().to_string_lossy().to_string(); if n.starts_with('.') || SKIP.contains(&n.as_str()) { continue; } scan(root, &e.path(), depth + 1, out); }
 }
-fn tool_probe(root: &Path, id: &str, label: &str, program: &str, args: &[&str], why: &str, fix: &str) -> Value {
-    let p = process::probe(root, program, args, 8);
-    json!({ "id": id, "label": label, "found": p.found && p.ok, "version": if p.found && p.ok { p.output } else { String::new() }, "needed_for": why, "how_to_fix": if p.found && p.ok { "".to_string() } else { fix.to_string() } })
-}
-
 impl Service {
     pub(crate) fn dev_op(&self, op: &str, a: &Args, _c: CancelToken) -> Res {
         match op {
@@ -98,21 +93,21 @@ impl Service {
                 if dir.contains("..") { return Err(ApiError::invalid("The folder must be inside the repository.")); }
                 match a.s("kind")?.as_str() { "cargo" => Ok(crate::deps::cargo_children(&root, &dir, &id)), "node" => Ok(crate::deps::node_children(&root, &dir, &id)), _ => Err(ApiError::invalid("kind must be cargo or node")) }
             }
-            "env.check_tools" => {
-                let root = self.resolve_path(a)?; let mut v = vec![]; scan(&root, &root, 0, &mut v);
-                let has = |k: &str| v.iter().any(|p| p["kinds"].as_array().map(|a| a.iter().any(|x| x == k)).unwrap_or(false)); let tauri = v.iter().any(|p| p["tauri"] == json!(true));
-                let pms: std::collections::BTreeSet<String> = v.iter().filter_map(|p| p["node"]["package_manager"].as_str().map(String::from)).collect();
-                let mut t = vec![tool_probe(&root, "git", "Git", "git", &["--version"], "every repository operation", "Install Git for Windows from git-scm.com.")];
-                if has("node") { t.push(tool_probe(&root, "node", "Node.js", "node", &["--version"], "package.json projects", "Install Node.js (LTS) from nodejs.org."));
-                    for pm in &pms { let fix = if pm == "npm" { "npm is installed with Node.js." } else { "Run `corepack enable` (Node.js), or install it from its website." }; t.push(tool_probe(&root, pm, pm, pm, &["--version"], "installing and running this project's scripts", fix)); } }
-                if has("rust") { t.push(tool_probe(&root, "cargo", "Cargo", "cargo", &["--version"], "Cargo.toml projects", "Install Rust from rustup.rs.")); t.push(tool_probe(&root, "rustc", "Rust compiler", "rustc", &["--version"], "building Rust code", "Install Rust from rustup.rs.")); }
-                if has("python") { let (prog, fix) = if cfg!(windows) { ("python", "Install Python from python.org and tick 'Add to PATH'.") } else { ("python3", "Install Python 3.") }; t.push(tool_probe(&root, "python", "Python", prog, &["--version"], "Python projects", fix)); }
-                #[cfg(windows)]
-                if tauri { t.push(tool_probe(&root, "webview2", "Microsoft Edge WebView2", "reg", &["query", "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}", "/v", "pv"], "running and building Tauri apps", "Install the Evergreen WebView2 runtime from Microsoft.")); }
-                #[cfg(not(windows))]
-                { let _ = tauri; }
-                Ok(json!({ "tools": t }))
+            "env.toolchain" => { let root = self.resolve_path(a)?; Ok(crate::toolchain::report(&root)) }
+            "env.install_plan" => {
+                let root = self.resolve_path(a)?; let sandbox = a.os("sandbox_dir").map(std::path::PathBuf::from);
+                Ok(crate::toolchain::install_plan(&root, &self.cfg.data_dir, &a.s("tool")?, sandbox.as_deref()))
             }
+            "env.download_installer" => {
+                // Network access only on this explicit call; the result is verified against the publisher's SHA-256.
+                if !a.b("confirmed") { return Err(ApiError::new("confirmation_required", "Downloading an installer needs explicit confirmation.")); }
+                crate::toolchain::download_installer(&self.cfg.data_dir, &a.s("tool")?).map_err(|m| ApiError::new("download_failed", m))
+            }
+            "env.verify_tool" => {
+                let root = self.resolve_path(a)?; let extra: Vec<std::path::PathBuf> = a.strs("extra_path").into_iter().map(std::path::PathBuf::from).collect();
+                Ok(crate::toolchain::verify(&root, &a.s("tool")?, &extra))
+            }
+            "env.path_plan" => Ok(crate::toolchain::path_plan(&a.s("dir")?)),
             "tasks.get" => { let id = a.s("repo")?; let p = self.cfg.data_dir.join("tasks").join(format!("{}.json", safe(&id))); match fs::read_to_string(&p) { Ok(t) => Ok(serde_json::from_str::<Value>(&t).map(|v| json!({ "tasks": v["tasks"].clone(), "sequences": v["sequences"].clone() })).unwrap_or(json!({ "tasks": [], "sequences": [], "warning": "The saved task list could not be read and was ignored." }))), Err(_) => Ok(json!({ "tasks": [], "sequences": [] })) } }
             "tasks.set" => {
                 let id = a.s("repo")?; let tasks = a.raw("tasks").cloned().unwrap_or(json!([])); let seqs = a.raw("sequences").cloned().unwrap_or(json!([]));

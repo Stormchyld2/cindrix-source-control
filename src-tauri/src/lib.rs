@@ -49,7 +49,9 @@ fn sc_cancel(state: tauri::State<'_, AppState>, op_id: String) { state.service.c
 /// Open an https GitHub URL in the default browser. Other schemes and hosts are refused.
 #[tauri::command]
 fn sc_open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
-    if !(url.starts_with("https://github.com/") || url.starts_with("https://docs.github.com/")) { return Err("Only github.com links can be opened.".into()); }
+    // GitHub pages, plus the official download pages of the tools the Environment page can help install (never arbitrary sites).
+    const ALLOWED: &[&str] = &["https://github.com/", "https://docs.github.com/", "https://nodejs.org/", "https://git-scm.com/", "https://www.python.org/", "https://rust-lang.org/", "https://www.rust-lang.org/", "https://rustup.rs/", "https://visualstudio.microsoft.com/", "https://developer.microsoft.com/", "https://pnpm.io/", "https://www.npmjs.com/"];
+    if !ALLOWED.iter().any(|p| url.starts_with(p)) { return Err("That address is not on the list of pages this app opens (GitHub and the official tool download pages).".into()); }
     tauri_plugin_opener::OpenerExt::opener(&app).open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 

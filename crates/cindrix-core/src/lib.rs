@@ -7,6 +7,7 @@ mod ops_actions;
 mod ops_app;
 mod deps;
 mod ops_dev;
+pub mod toolchain;
 mod ops_fs;
 mod ops_proc;
 pub mod process;

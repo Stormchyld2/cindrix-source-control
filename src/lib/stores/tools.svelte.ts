@@ -58,7 +58,7 @@ class ToolsState {
     this.runs[info.id] = { ...info, kind, segs: [{ s: 'meta', t: intro }], next: 0, dropped: 0 }; this.order.push(info.id); this.start();
   }
   /** Run one command (a task). Nothing here runs without an explicit call from a button the user pressed. */
-  async runTask(a: { label: string; command?: string; program?: string; args?: string[]; shell?: string; cwd?: string; modifies?: boolean; confirmed?: boolean; timeout_secs?: number }): Promise<string | null> {
+  async runTask(a: { label: string; command?: string; program?: string; args?: string[]; shell?: string; cwd?: string; modifies?: boolean; confirmed?: boolean; timeout_secs?: number; env?: Record<string, string> }): Promise<string | null> {
     const repo = app.activeId; if (!repo) return null; await this.init();
     try {
       const { id } = await api.proc.start(repo, { shell: a.shell ?? this.shell, ...a });

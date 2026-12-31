@@ -17,6 +17,8 @@ cindrix-store = { path = "../cindrix-store" }
 regex = "1"
 base64 = "0.22"
 toml = "1"
+sha2 = "0.10"
+ureq = "3"
 semver = "1"
 yaml-rust2 = "0.13"
 

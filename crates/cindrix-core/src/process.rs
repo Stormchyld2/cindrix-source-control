@@ -96,11 +96,29 @@ pub struct StartSpec {
     pub git_bash: Option<String>, pub env: Vec<(String, String)>,
 }
 
+/// PATH as this application sees it. After an installer changes the system or user PATH, `refresh_session_path` makes the
+/// new entries visible to every program this app starts without restarting Windows or the app.
+static SESSION_PATH: Mutex<Option<std::ffi::OsString>> = Mutex::new(None);
+pub fn effective_path() -> std::ffi::OsString { SESSION_PATH.lock().unwrap().clone().unwrap_or_else(|| std::env::var_os("PATH").unwrap_or_default()) }
+/// Put `dirs` first (if not already present) and, on Windows, merge the machine and user PATH from the registry. Returns the directories added.
+pub fn refresh_session_path(extra: &[PathBuf]) -> Vec<PathBuf> {
+    let cur = effective_path(); let mut parts: Vec<PathBuf> = std::env::split_paths(&cur).collect(); let mut added = vec![];
+    #[allow(unused_mut)]
+    let mut want: Vec<PathBuf> = extra.to_vec();
+    #[cfg(windows)]
+    for key in ["HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment", "HKCU\\Environment"] {
+        if let Some(v) = crate::toolchain::reg_value(key, "Path") { for p in v.split(';').filter(|x| !x.trim().is_empty()) { want.push(PathBuf::from(crate::toolchain::expand_env(p))); } }
+    }
+    for w in want { if !parts.iter().any(|p| p.to_string_lossy().eq_ignore_ascii_case(&w.to_string_lossy())) { parts.push(w.clone()); added.push(w); } }
+    if let Ok(j) = std::env::join_paths(parts) { *SESSION_PATH.lock().unwrap() = Some(j); }
+    added
+}
+
 #[cfg(windows)]
 pub fn find_on_path(name: &str) -> Option<PathBuf> {
     let exts: Vec<String> = std::env::var("PATHEXT").unwrap_or(".COM;.EXE;.BAT;.CMD".into()).split(';').map(|s| s.to_string()).collect();
     let has_ext = Path::new(name).extension().is_some();
-    for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
+    for dir in std::env::split_paths(&effective_path()) {
         if has_ext { let c = dir.join(name); if c.is_file() { return Some(c); } }
         for e in &exts { let c = dir.join(format!("{name}{e}")); if c.is_file() { return Some(c); } }
     }
@@ -109,7 +127,7 @@ pub fn find_on_path(name: &str) -> Option<PathBuf> {
 #[cfg(not(windows))]
 pub fn find_on_path(name: &str) -> Option<PathBuf> {
     if name.contains('/') { return Some(PathBuf::from(name)); }
-    for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) { let c = dir.join(name); if c.is_file() { return Some(c); } }
+    for dir in std::env::split_paths(&effective_path()) { let c = dir.join(name); if c.is_file() { return Some(c); } }
     None
 }
 
@@ -169,6 +187,7 @@ fn build_command(s: &StartSpec) -> Result<Command, ApiError> {
     c.current_dir(&s.cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // Never inherit Git credential plumbing; terminals must not silently reuse the app's token.
     for k in ["GIT_ASKPASS", "SSH_ASKPASS", "CINDRIX_ASKPASS_USER", "CINDRIX_ASKPASS_SECRET"] { c.env_remove(k); }
+    c.env("PATH", effective_path());
     c.env("GIT_TERMINAL_PROMPT", "0").env("NO_COLOR", "1").env("FORCE_COLOR", "0").env("TERM", "dumb").env("CI", "");
     for (k, v) in &s.env { c.env(k, v); }
     cindrix_git::hide_console(&mut c);
@@ -236,12 +255,12 @@ fn kill_tree(p: &Proc) {
     if let Some(ch) = p.child.lock().unwrap().as_mut() { let _ = ch.kill(); }
 }
 
-pub struct Probe { pub found: bool, pub ok: bool, pub output: String }
+pub struct Probe { pub found: bool, pub ok: bool, pub output: String, pub full: String }
 /// Run a short, read-only query such as `node --version`, with a time limit. Only used from an explicit "Check tools" action.
 pub fn probe(root: &Path, program: &str, args: &[&str], secs: u64) -> Probe {
     let spec = StartSpec { repo: None, root: root.to_path_buf(), cwd: root.to_path_buf(), cwd_rel: String::new(), shell: String::new(), command: String::new(), program: Some(program.into()), args: args.iter().map(|s| s.to_string()).collect(), label: "probe".into(), interactive: false, modifies: false, timeout_secs: None, git_bash: None, env: vec![] };
-    let Ok(mut cmd) = build_command(&spec) else { return Probe { found: false, ok: false, output: String::new() } };
-    let Ok(mut child) = cmd.spawn() else { return Probe { found: false, ok: false, output: String::new() } };
+    let Ok(mut cmd) = build_command(&spec) else { return Probe { found: false, ok: false, output: String::new(), full: String::new() } };
+    let Ok(mut child) = cmd.spawn() else { return Probe { found: false, ok: false, output: String::new(), full: String::new() } };
     drop(child.stdin.take());
     let (mut so, mut se) = (child.stdout.take(), child.stderr.take());
     let h1 = std::thread::spawn(move || { let mut b = String::new(); if let Some(s) = so.as_mut() { let _ = s.take(64 * 1024).read_to_string(&mut b); } b });
@@ -251,5 +270,5 @@ pub fn probe(root: &Path, program: &str, args: &[&str], secs: u64) -> Probe {
         match child.try_wait() { Ok(Some(st)) => { ok = st.success(); break; } Ok(None) => { if t0.elapsed() > Duration::from_secs(secs) { let _ = child.kill(); break; } std::thread::sleep(Duration::from_millis(30)); } Err(_) => break }
     }
     let out = h1.join().unwrap_or_default(); let err = h2.join().unwrap_or_default();
-    let text = clean_output(if out.trim().is_empty() { &err } else { &out }); Probe { found: true, ok, output: text.lines().next().unwrap_or("").chars().take(200).collect() }
+    let text = clean_output(if out.trim().is_empty() { &err } else { &out }); Probe { found: true, ok, output: text.lines().next().unwrap_or("").chars().take(200).collect(), full: text.chars().take(8000).collect() }
 }

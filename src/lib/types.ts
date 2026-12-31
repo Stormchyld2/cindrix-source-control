@@ -105,3 +105,9 @@ export interface DepPackage { name: string; version?: string; dir: string; manif
 export interface DepRoot { dir: string; kind: 'workspace' | 'package'; manifest: string; lockfile: string | null; locked_packages?: number | null; packages: DepPackage[]; notes: string[] }
 export interface DepGraph { cargo: { workspaces: DepRoot[]; excluded: { dir: string; workspace: string; note: string }[]; errors: { manifest: string; message: string }[] }; node: { projects: DepPackage[]; errors: { manifest: string; message: string }[] } }
 export interface DepChildren { children: DepNode[]; total?: number; truncated?: boolean; error?: string }
+
+export type ToolState = 'ok' | 'missing' | 'incompatible' | 'outdated' | 'installed_not_on_path' | 'installed_unconfigured' | 'version_unknown' | 'detection_failed' | 'not_required';
+export interface ToolStatus { id: string; label: string; required: boolean; range: string | null; required_by: { reason: string; source: string; range: string | null }[]; state: ToolState; version: string | null; location: string | null; on_path: boolean | null; detail: string; note?: string; restart_needed?: boolean; path_added_to_session?: string[] }
+export interface ToolchainReport { tools: ToolStatus[]; winget: ToolStatus; platform: string; ready: boolean; blocking: string[]; setup_order: string[] }
+export type PlanStep = { type: 'run'; program: string; args: string[]; env: Record<string, string>; display: string } | { type: 'download'; tool: string; url: string; display: string } | { type: 'open'; url: string; display: string };
+export interface InstallPlan { tool: string; label: string; required: string; available: boolean; unavailable_reason: string | null; mechanism?: string; source?: { name: string; url: string }; proposed?: string; destination?: string; network: boolean; admin: boolean; changes: string[]; restart: string; prerequisites: string[]; steps: PlanStep[]; command: string }

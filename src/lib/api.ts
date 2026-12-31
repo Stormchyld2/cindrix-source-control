@@ -113,7 +113,11 @@ export const api = {
     scan: (repo: string) => c<{ projects: T.EnvProject[] }>('env.scan', { repo }),
     deps: (repo: string) => c<T.DepGraph>('env.deps', { repo }),
     depsChildren: (repo: string, kind: 'cargo' | 'node', dir: string, id: string) => c<T.DepChildren>('env.deps_children', { repo, kind, dir, id }),
-    checkTools: (repo: string) => c<{ tools: T.EnvTool[] }>('env.check_tools', { repo }),
+    toolchain: (repo: string) => c<T.ToolchainReport>('env.toolchain', { repo }),
+    installPlan: (repo: string, tool: string) => c<T.InstallPlan>('env.install_plan', { repo, tool }),
+    downloadInstaller: (repo: string, tool: string) => c<{ path: string; sha256: string; verified_against: string; bytes: number }>('env.download_installer', { repo, tool, confirmed: true }),
+    verifyTool: (repo: string, tool: string, extraPath: string[] = []) => c<T.ToolStatus>('env.verify_tool', { repo, tool, extra_path: extraPath }),
+    pathPlan: (repo: string, dir: string) => c<{ available: boolean; unavailable_reason: string | null; program: string; args: string[]; changes: string[]; admin: boolean }>('env.path_plan', { repo, dir }),
   },
   tasks: {
     get: (repo: string) => c<{ tasks: T.TaskDef[]; sequences: T.SeqDef[]; warning?: string }>('tasks.get', { repo }),
@@ -121,7 +125,7 @@ export const api = {
   },
   proc: {
     shells: () => c<{ shells: { id: string; label: string; path: string }[] }>('proc.shells', {}),
-    start: (repo: string, a: { shell?: string; command?: string; program?: string; args?: string[]; cwd?: string; label?: string; interactive?: boolean; modifies?: boolean; confirmed?: boolean; timeout_secs?: number }) => c<{ id: string }>('proc.start', { repo, ...a }),
+    start: (repo: string, a: { shell?: string; command?: string; program?: string; args?: string[]; cwd?: string; label?: string; interactive?: boolean; modifies?: boolean; confirmed?: boolean; timeout_secs?: number; env?: Record<string, string> }) => c<{ id: string }>('proc.start', { repo, ...a }),
     poll: (id: string, since: number) => c<T.ProcPoll>('proc.poll', { id, since }),
     write: (id: string, text: string) => c<{ ok: boolean }>('proc.write', { id, text }),
     cancel: (id: string) => c<{ ok: boolean }>('proc.cancel', { id }),
