@@ -79,6 +79,10 @@ await step('packaged app: real ConPTY terminal works in WebView2 and a native de
   const findSecond = async (browser) => { for (const pgx of browser.contexts().flatMap((c) => c.pages())) { try { if ((await pgx.evaluate(() => window.__SC_PANEL__?.panel)) === 'terminal') return pgx; } catch {} } return null; };
   let second = null; let bx = b;
   for (let i = 0; i < 30 && !second; i++) { await sleep(1000); second = await findSecond(bx); if (!second && i % 3 === 2) { try { const nb = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`); if (bx !== b) await bx.close().catch(() => {}); bx = nb; } catch {} } }
+  if (!second) {
+    try { console.log('   toasts after click:', JSON.stringify(await pg.evaluate(() => [...document.querySelectorAll('[role="alert"], [role="status"], .toast')].map((e) => e.innerText).join(' | ').slice(0, 500)))); } catch {}
+    try { console.log('   direct sc_open_panel:', JSON.stringify(await pg.evaluate(async (r) => { try { return { ok: await window.__TAURI_INTERNALS__.invoke('sc_open_panel', { panel: 'terminal', repo: r }) }; } catch (e) { return { err: String(e?.message ?? e) }; } }, id))); await sleep(4000); second = await findSecond(await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`)); console.log('   second window after direct call:', !!second); } catch (e) { console.log('   direct call failed:', e.message); }
+  }
   if (!second) { try { console.log('   cdp targets:', (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).text()).slice(0, 600)); } catch {} }
   assert.ok(second, 'a second native window with the terminal panel opened');
   await second.waitForSelector('[data-panel-window] [data-terminal] .xterm-helper-textarea', { timeout: 30000 }); await seen(second, 'conpty-42');
