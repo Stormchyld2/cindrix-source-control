@@ -125,6 +125,7 @@ impl Service {
             "repo" => self.repo_op(op, a, c),
             "actions" | "releases" => self.actions_op(op, a, c),
             "fs" => self.fs_op(op, a, c),
+            "extensions" => self.extensions_op(op, a),
             "proc" => self.proc_op(op, a, c),
             "pty" => self.pty_op(op, a),
             "env" | "tasks" => self.dev_op(op, a, c),

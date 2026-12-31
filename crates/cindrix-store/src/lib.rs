@@ -74,12 +74,14 @@ pub struct EditorPrefs {
     pub smooth_scrolling: bool,
     /// Command id -> chord such as `Ctrl+Shift+S`. Only commands the editor defines are kept; anything else is dropped on save.
     pub keybindings: std::collections::BTreeMap<String, String>,
+    /// Ids of installed declarative extensions the user switched off.
+    pub disabled_extensions: Vec<String>,
 }
 impl Default for EditorPrefs {
     fn default() -> Self {
         EditorPrefs { font_family: "'Cascadia Code', Consolas, 'Courier New', monospace".into(), font_size: 14, tab_size: 2, insert_spaces: true, word_wrap: "off".into(), minimap: true,
             line_numbers: "on".into(), render_whitespace: "selection".into(), theme: "cindrix-dark".into(), format_on_save: false, format_on_paste: false, bracket_colors: true,
-            ligatures: false, smooth_scrolling: false, keybindings: Default::default() }
+            ligatures: false, smooth_scrolling: false, keybindings: Default::default(), disabled_extensions: vec![] }
     }
 }
 pub const EDITOR_COMMANDS: &[&str] = &["save", "saveAll", "find", "replace", "goToLine", "formatDocument", "commandPalette", "toggleWordWrap", "commentLine"];
@@ -91,9 +93,11 @@ impl EditorPrefs {
         let pick = |v: &str, ok: &[&str], dflt: &str| if ok.contains(&v) { v.to_string() } else { dflt.to_string() };
         self.word_wrap = pick(&self.word_wrap, &["off", "on", "bounded"], "off"); self.line_numbers = pick(&self.line_numbers, &["on", "off", "relative"], "on");
         self.render_whitespace = pick(&self.render_whitespace, &["none", "selection", "boundary", "all"], "selection");
-        self.theme = pick(&self.theme, &["cindrix-dark", "cindrix-light", "high-contrast", "classic-dark"], "cindrix-dark");
+        let ext_theme = self.theme.starts_with("ext:") && self.theme.len() <= 140 && self.theme.chars().all(|c| c.is_ascii_alphanumeric() || " :-_.".contains(c));
+        if !ext_theme { self.theme = pick(&self.theme, &["cindrix-dark", "cindrix-light", "high-contrast", "classic-dark"], "cindrix-dark"); }
         self.font_family = self.font_family.chars().filter(|c| !c.is_control() && !";{}<>".contains(*c)).take(200).collect::<String>().trim().to_string();
         if self.font_family.is_empty() { self.font_family = d.font_family; }
+        self.disabled_extensions.retain(|x| x.len() <= 64 && x.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))); self.disabled_extensions.truncate(200);
         self.keybindings.retain(|k, v| EDITOR_COMMANDS.contains(&k.as_str()) && v.len() <= 40 && v.chars().all(|c| c.is_ascii_alphanumeric() || "+-=[];',./\\ ".contains(c)));
         self
     }

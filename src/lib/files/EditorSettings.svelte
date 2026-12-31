@@ -1,9 +1,15 @@
 <script lang="ts">
-  import { RotateCcw, Keyboard, Type, Palette } from '@lucide/svelte';
+  import { RotateCcw, Keyboard, Type, Palette, Puzzle } from '@lucide/svelte';
   import { app } from '../stores/app.svelte';
-  import { api } from '../api';
+  import { api, extApi } from '../api';
   import { COMMANDS, DEFAULT_EDITOR, FONT_STACKS, THEMES, chordAllowed, chordFor, conflicts, eventChord, fontInstalled } from './editorConfig';
   import type { EditorPrefs } from '../types';
+  import { exts } from '../stores/extensions.svelte';
+  import { runtime } from '../host/runtime';
+  import { onMount } from 'svelte';
+  onMount(() => { void exts.load(E.disabled_extensions); });
+  async function openFolder() { try { const r = await extApi.ensureFolder(); await runtime().host.reveal(r.folder); } catch (e) { app.fail(e); } }
+  const toggleExt = (id: string, on: boolean) => { const d = on ? E.disabled_extensions.filter((x) => x !== id) : [...E.disabled_extensions, id]; void set({ disabled_extensions: d }).then(() => exts.load(d)); };
 
   const E = $derived(app.prefs?.editor ?? DEFAULT_EDITOR);
   let msg = $state<string | null>(null); let recording = $state<string | null>(null); let customFont = $state('');
@@ -41,8 +47,8 @@
   <label class="row"><input type="checkbox" checked={E.format_on_save} onchange={(e) => set({ format_on_save: e.currentTarget.checked })} /> Format when saving (only languages with a formatter; others save unchanged)</label>
   <label class="row"><input type="checkbox" checked={E.format_on_paste} onchange={(e) => set({ format_on_paste: e.currentTarget.checked })} /> Format pasted text</label>
   <h3 style="margin-top:14px"><Palette size={18} /> Theme</h3>
-  <div class="row"><label class="grow" for="et">Editor theme</label><select id="et" class="field" style="width:200px" value={E.theme} onchange={(e) => set({ theme: e.currentTarget.value as never })}>{#each THEMES as t}<option value={t.id}>{t.label}</option>{/each}</select></div>
-  <div class="faint note">Only built-in themes are offered. Third-party theme packs are not installed.</div>
+  <div class="row"><label class="grow" for="et">Editor theme</label><select id="et" class="field" style="width:200px" value={E.theme} onchange={(e) => set({ theme: e.currentTarget.value as never })}>{#each THEMES as t}<option value={t.id}>{t.label}</option>{/each}{#each exts.themes() as t}<option value={t.id}>{t.label}</option>{/each}</select></div>
+  <div class="faint note">Built-in themes plus any from installed declarative extensions (below). No marketplace themes are downloaded.</div>
   <pre class="sample" style:font-family={E.font_family} style:font-size="{E.font_size}px" style:font-variant-ligatures={E.ligatures ? 'normal' : 'none'} style:tab-size={E.tab_size} aria-label="Font preview">const total = items.filter((x) => x !== null && x >= 0)
   .map((x) => x * 2); // =&gt; &lt;= != === 0O1lI</pre>
 
@@ -52,11 +58,22 @@
     {@const cur = chordFor(c, E.keybindings)}
     <div class="row kb"><span class="grow">{c.label}{#if c.note}<span class="faint"> · {c.note}</span>{/if}</span>
       {#if recording === c.id}<input class="field rec" style="width:200px" readonly value="Press the new keys…" onkeydown={(e) => key(e, c.id)} onblur={() => (recording = null)} aria-label="Press new shortcut for {c.label}" />
-      {:else}<kbd>{cur}</kbd><button onclick={() => { recording = c.id; msg = null; setTimeout(() => document.querySelector<HTMLInputElement>('.rec')?.focus(), 0); }} aria-label="Change shortcut for {c.label}">Change</button>
-        <button disabled={!E.keybindings[c.id]} onclick={() => resetKey(c.id)} aria-label="Reset shortcut for {c.label}" title="Back to {c.default}"><RotateCcw size={13} /></button>{/if}</div>
+      {:else}<kbd>{cur}</kbd><button class="btn small" onclick={() => { recording = c.id; msg = null; setTimeout(() => document.querySelector<HTMLInputElement>('.rec')?.focus(), 0); }} aria-label="Change shortcut for {c.label}">Change</button>
+        <button class="btn small" disabled={!E.keybindings[c.id]} onclick={() => resetKey(c.id)} aria-label="Reset shortcut for {c.label}" title="Back to {c.default}"><RotateCcw size={13} /></button>{/if}</div>
   {/each}
   {#if msg}<p class="err" role="alert">{msg}</p>{/if}
-  <div class="row" style="margin-top:10px"><button onclick={() => set({ ...DEFAULT_EDITOR })}><RotateCcw size={14} /> Reset all editor settings</button></div>
+  <div class="row" style="margin-top:10px"><button class="btn" onclick={() => set({ ...DEFAULT_EDITOR })}><RotateCcw size={14} /> Reset all editor settings</button></div>
+
+  <h3 style="margin-top:14px"><Puzzle size={18} /> Extensions</h3>
+  <div class="muted note">Extensions are <b>declarative data packs</b> (colour themes, file-type associations and snippets) placed in a folder on this computer. Nothing they contain is ever run, and nothing is downloaded. Each must declare one of these licences: {exts.list?.allowed_licenses.join(', ')}.</div>
+  <div class="row"><button class="btn" onclick={openFolder}>Open extensions folder</button><button class="btn" onclick={() => exts.load(E.disabled_extensions)}><RotateCcw size={14} /> Rescan</button><span class="grow"></span><span class="faint">{exts.list?.folder}</span></div>
+  {#if exts.error}<p class="err" role="alert">{exts.error}</p>{/if}
+  {#each exts.list?.extensions ?? [] as x (x.id)}
+    <label class="row ext"><input type="checkbox" checked={x.enabled} onchange={(e) => toggleExt(x.id, e.currentTarget.checked)} /> <span class="grow"><b>{x.name}</b> {x.version} · {x.license}<span class="faint"> · {x.themes.length} theme(s), {x.fileAssociations.length} file type(s), {x.snippets.length} snippet(s)</span></span></label>
+  {/each}
+  {#if exts.list && !exts.list.extensions.length && !exts.list.rejected.length}<p class="faint note">No extensions installed. Create a folder named after the extension id containing <code>cindrix-extension.json</code> (see the README, “Editor extensions”).</p>{/if}
+  {#each exts.list?.rejected ?? [] as r}<p class="err note" role="note"><b>{r.folder}</b> was not loaded: {r.reason}</p>{/each}
+  <details class="note"><summary>What extensions cannot do</summary><ul>{#each exts.list?.unsupported ?? [] as u}<li>{u}</li>{/each}</ul></details>
 </section>
 <style>
   .note { font-size: 12.5px; margin: 4px 0 8px; } .sample { background: #060b12; padding: 10px; border-radius: 6px; margin: 8px 0; overflow: auto; } kbd { background: #1a2b3f; border: 1px solid var(--border); border-radius: 4px; padding: 1px 7px; font: 12.5px ui-monospace, Consolas, monospace; margin-right: 6px; } .kb button { margin-left: 4px; } .err { color: #ff8a8a; }

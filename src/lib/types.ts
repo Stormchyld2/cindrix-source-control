@@ -49,7 +49,7 @@ export interface Preferences {
 export interface EditorPrefs {
   font_family: string; font_size: number; tab_size: number; insert_spaces: boolean; word_wrap: 'off' | 'on' | 'bounded'; minimap: boolean; line_numbers: 'on' | 'off' | 'relative';
   render_whitespace: 'none' | 'selection' | 'boundary' | 'all'; theme: 'cindrix-dark' | 'cindrix-light' | 'high-contrast' | 'classic-dark'; format_on_save: boolean; format_on_paste: boolean;
-  bracket_colors: boolean; ligatures: boolean; smooth_scrolling: boolean; keybindings: Record<string, string>;
+  bracket_colors: boolean; ligatures: boolean; smooth_scrolling: boolean; keybindings: Record<string, string>; disabled_extensions: string[];
 }
 export interface GitInfo { installed: boolean; version?: string; path?: string; error?: string; remediation?: string }
 export interface AppInfo { version: string; git: GitInfo; credential_backend: string; credentials_secure: boolean; settings_path: string; settings_warning: string | null; os: string; arch: string }
@@ -123,3 +123,7 @@ export type RemoteContents =
   | { kind: 'dir'; path: string; entries: RemoteEntry[] }
   | { kind: 'file'; name: string; path: string; size: number; text?: string; binary?: boolean; too_large?: boolean; html_url: string; note?: string }
   | { kind: 'other'; type: string; name: string; html_url: string; note: string };
+
+export interface ExtTheme { id: string; name: string; base: 'vs' | 'vs-dark' | 'hc-black'; colors: Record<string, string> }
+export interface ExtInfo { id: string; name: string; version: string; license: string; description: string; enabled: boolean; themes: ExtTheme[]; fileAssociations: { extension: string; language: string }[]; snippets: { language: string; prefix: string; body: string; description: string }[] }
+export interface ExtList { folder: string; exists: boolean; extensions: ExtInfo[]; rejected: { folder: string; reason: string }[]; allowed_licenses: string[]; languages: string[]; unsupported: string[] }

@@ -9,6 +9,7 @@
   import ImageViewer from './ImageViewer.svelte';
   import { intelligenceOf } from './monaco';
   import { api } from '../api';
+  import { exts } from '../stores/extensions.svelte';
   import { COMMANDS, DEFAULT_EDITOR, chordFor, eventChord, monacoOptions, monacoTheme } from './editorConfig';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import { ctx } from '../stores/contextmenu.svelte';
@@ -32,6 +33,7 @@
   }
   onMount(async () => {
     monaco = await files.ensureMonaco();
+    await exts.load(E.disabled_extensions); exts.apply(monaco);
     editor = monaco.editor.create(host, {
       automaticLayout: true, folding: true, matchBrackets: 'always', autoIndent: 'full', multiCursorModifier: 'alt', scrollBeyondLastLine: false, mouseWheelZoom: true, model: null, 'semanticHighlighting.enabled': true, quickSuggestions: true,
       ...monacoOptions(E), theme: monacoTheme(E.theme),
@@ -69,6 +71,7 @@
     if (m && key) { const vs = viewStateOf(key); if (vs) editor.restoreViewState(vs); editor.focus(); }
   }
   $effect(() => { doc?.key; doc?.kind; untrack(() => show()); });
+  $effect(() => { const d = E.disabled_extensions.join(','); void d; if (monaco && editor) void exts.load(E.disabled_extensions).then(() => exts.apply(monaco!)); });
   $effect(() => { const e = E; if (monaco && editor) { editor.updateOptions(monacoOptions(e)); monaco.editor.setTheme(monacoTheme(e.theme)); } });
   export function setRatio(r: number) { if (!editor) return; const max = editor.getScrollHeight() - editor.getLayoutInfo().height; if (max > 0 && Math.abs(editor.getScrollTop() / max - r) > 0.02) editor.setScrollTop(r * max); }
   export function focusEditor() { editor?.focus(); }

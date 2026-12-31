@@ -6,6 +6,7 @@ mod error;
 mod ops_actions;
 mod ops_app;
 mod deps;
+pub mod extensions;
 mod ops_dev;
 pub mod toolchain;
 mod ops_fs;

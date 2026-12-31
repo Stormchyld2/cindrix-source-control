@@ -1,6 +1,7 @@
 import type { EditorPrefs } from '../types';
 
 export const DEFAULT_EDITOR: EditorPrefs = {
+  disabled_extensions: [],
   font_family: "'Cascadia Code', Consolas, 'Courier New', monospace", font_size: 14, tab_size: 2, insert_spaces: true, word_wrap: 'off', minimap: true, line_numbers: 'on',
   render_whitespace: 'selection', theme: 'cindrix-dark', format_on_save: false, format_on_paste: false, bracket_colors: true, ligatures: false, smooth_scrolling: false, keybindings: {},
 };
@@ -10,7 +11,9 @@ export const THEMES: { id: EditorPrefs['theme']; label: string; monaco: string }
   { id: 'cindrix-dark', label: 'Cindrix Dark', monaco: 'cindrix-dark' }, { id: 'cindrix-light', label: 'Cindrix Light', monaco: 'cindrix-light' },
   { id: 'high-contrast', label: 'High Contrast', monaco: 'hc-black' }, { id: 'classic-dark', label: 'Classic Dark', monaco: 'vs-dark' },
 ];
-export const monacoTheme = (id: string | undefined) => THEMES.find((t) => t.id === id)?.monaco ?? 'cindrix-dark';
+/** Monaco accepts only [a-z0-9-] theme names. */
+export const extThemeName = (id: string) => 'ext-' + id.slice(4).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export const monacoTheme = (id: string | undefined) => (id?.startsWith('ext:') ? extThemeName(id) : THEMES.find((t) => t.id === id)?.monaco ?? 'cindrix-dark');
 
 /** Fonts are never bundled: these are common installed monospace fonts. Whether one is present is checked at run time. */
 export const FONT_STACKS: { label: string; stack: string; probe: string }[] = [

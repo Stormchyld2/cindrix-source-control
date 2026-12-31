@@ -40,7 +40,9 @@ const EXT: Record<string, string> = {
   svelte: 'html', vue: 'html', css: 'css', scss: 'scss', less: 'less', yml: 'yaml', yaml: 'yaml', rs: 'rust', py: 'python', toml: 'ini', ini: 'ini', xml: 'xml', svg: 'xml', sh: 'shell', ps1: 'powershell',
   bat: 'bat', cmd: 'bat', sql: 'sql', c: 'c', h: 'c', cpp: 'cpp', cs: 'csharp', go: 'go', java: 'java', txt: 'plaintext', lock: 'plaintext', gitignore: 'plaintext',
 };
-export const languageOf = (path: string) => EXT[path.split('.').pop()?.toLowerCase() ?? ''] ?? 'plaintext';
+/** File associations contributed by installed declarative extensions (they can only point at languages built into the editor). */
+export const extraAssoc: Record<string, string> = {};
+export const languageOf = (path: string) => { const e = path.split('.').pop()?.toLowerCase() ?? ''; return extraAssoc[e] ?? EXT[e] ?? 'plaintext'; };
 /** Honest status of language intelligence for a file (shown in the status bar). */
 export function intelligenceOf(path: string): { lang: string; level: 'full' | 'syntax' | 'highlight'; note: string } {
   const lang = languageOf(path);

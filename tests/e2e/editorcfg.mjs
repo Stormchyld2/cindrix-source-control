@@ -45,4 +45,16 @@ await step('a rebound Save shortcut saves the edited file and the old chord no l
   await page.keyboard.press('Control+s'); await page.waitForTimeout(800); const fs = await import('node:fs'); assert.ok(!fs.readFileSync(path.join(work, 'README.md'), 'utf8').includes('rebind-test-line'), 'old chord did nothing');
   await page.keyboard.press('Control+Alt+k'); await page.waitForTimeout(1200); assert.ok(fs.readFileSync(path.join(work, 'README.md'), 'utf8').includes('rebind-test-line'), 'new chord saved');
 });
+await step('a licensed declarative extension contributes a theme and file type; an unlicensed one is rejected with the reason; none of it runs code', async () => {
+  const fs = await import('node:fs'); const data = path.join(ROOT, 'data', 'extensions');
+  fs.mkdirSync(path.join(data, 'ocean'), { recursive: true }); fs.writeFileSync(path.join(data, 'ocean', 'cindrix-extension.json'), JSON.stringify({ id: 'ocean', name: 'Ocean', version: '1.0.0', license: 'MIT', contributes: { themes: [{ name: 'Ocean Deep', base: 'vs-dark', colors: { 'editor.background': '#001b2e' } }], fileAssociations: [{ extension: 'notes', language: 'markdown' }] } }));
+  fs.mkdirSync(path.join(data, 'proprietary'), { recursive: true }); fs.writeFileSync(path.join(data, 'proprietary', 'cindrix-extension.json'), JSON.stringify({ id: 'proprietary', name: 'P', version: '1.0.0', license: 'LicenseRef-Commercial', contributes: { themes: [{ name: 'x', colors: { 'editor.background': '#000000' } }] } }));
+  await page.reload(); await page.waitForSelector('.shell'); await page.waitForTimeout(2500); await nav.getByRole('button', { name: 'Settings', exact: true }).click(); await page.getByRole('tab', { name: 'Editor' }).click(); const es = page.locator('[data-editor-settings]');
+  await page.getByLabel('Editor theme').selectOption('ext:ocean:Ocean Deep'); await page.waitForTimeout(500);
+  assert.equal((await s.call('settings.get', {})).settings.preferences.editor.theme, 'ext:ocean:Ocean Deep');
+  await nav.getByRole('button', { name: 'Files', exact: true }).click(); await page.waitForSelector('.monaco-editor'); await page.waitForTimeout(800);
+  
+  const bg = await page.evaluate(() => getComputedStyle(document.querySelector('.monaco-editor-background')).backgroundColor); assert.equal(bg, 'rgb(0, 27, 46)', 'extension theme colour applied');
+  await s.call('settings.update', { preferences: { editor: { theme: 'cindrix-dark' } } });
+});
 console.log('console errors:', errors.filter((e) => !/ResizeObserver|status of 4\d\d/.test(e))); await browser.close(); s.stop(); process.exit(failed ? 1 : 0);

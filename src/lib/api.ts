@@ -163,3 +163,8 @@ export const ptyApi = {
   remove: (id: string) => c<{ removed: boolean }>('pty.remove', { id }),
   list: (repo?: string) => c<{ sessions: { id: string; label: string; shell: string; repo: string | null; cwd: string; exited: boolean; exit_code: number | null; cols: number; rows: number }[] }>('pty.list', repo ? { repo } : {}),
 };
+
+export const extApi = {
+  list: (disabled: string[]) => c<T.ExtList>('extensions.list', { disabled }),
+  ensureFolder: () => c<{ folder: string }>('extensions.ensure_folder', {}),
+};
