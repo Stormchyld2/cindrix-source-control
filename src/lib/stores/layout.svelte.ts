@@ -5,7 +5,7 @@ import { debounce } from '../format';
 export interface PanelState { visible: boolean; width: number }
 export interface LayoutData {
   v: 1;
-  explorer: PanelState & { tab: 'files' | 'search' };
+  explorer: PanelState & { tab: 'files' | 'search' | 'remote' };
   preview: PanelState & { mode: 'editor' | 'split' | 'preview'; docked: boolean };
   split: 'none' | 'horizontal' | 'vertical';
   maximized: boolean;
@@ -32,7 +32,7 @@ const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === 'nu
 /** Merge untrusted saved data over the defaults, ignoring anything invalid. */
 export function sanitizeLayout(raw: unknown, vw = 1280, vh = 720): LayoutData {
   const d = DEFAULT_LAYOUT(); const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>;
-  d.explorer = { visible: r.explorer?.visible !== false, width: num(r.explorer?.width, d.explorer.width, 160, 700), tab: r.explorer?.tab === 'search' ? 'search' : 'files' };
+  d.explorer = { visible: r.explorer?.visible !== false, width: num(r.explorer?.width, d.explorer.width, 160, 700), tab: r.explorer?.tab === 'search' ? 'search' : r.explorer?.tab === 'remote' ? 'remote' : 'files' };
   d.preview = { visible: r.preview?.visible !== false, width: num(r.preview?.width, d.preview.width, 200, 1200), mode: ['editor', 'split', 'preview'].includes(r.preview?.mode) ? r.preview.mode : 'editor', docked: r.preview?.docked !== false };
   d.split = ['horizontal', 'vertical'].includes(r.split) ? r.split : 'none'; d.maximized = r.maximized === true;
   if (r.workspaces && typeof r.workspaces === 'object') for (const [k, w] of Object.entries<any>(r.workspaces)) {

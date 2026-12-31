@@ -17,6 +17,27 @@ fn new_id() -> String {
 }
 
 impl Service {
+    /// Read-only view of a repository on GitHub (never cloned, never written). Folders list their entries; text files return their
+    /// content up to a size limit; larger or binary files return only their details and a link.
+    fn remote_contents(&self, a: &Args) -> Res {
+        use base64::Engine;
+        const MAX: u64 = 1024 * 1024;
+        let (o, n) = (a.s("owner")?, a.s("name")?); let git_ref = a.s("ref")?; let path = a.os("path").unwrap_or_default();
+        let v = self.gh()?.contents(&o, &n, &git_ref, &path)?;
+        if let Some(arr) = v.as_array() {
+            let mut es: Vec<Value> = arr.iter().map(|e| json!({ "name": e["name"], "path": e["path"], "type": e["type"], "size": e["size"] })).collect();
+            es.sort_by(|x, y| (x["type"] != "dir").cmp(&(y["type"] != "dir")).then_with(|| x["name"].as_str().unwrap_or("").to_lowercase().cmp(&y["name"].as_str().unwrap_or("").to_lowercase())));
+            return Ok(json!({ "kind": "dir", "path": path, "entries": es }));
+        }
+        let size = v["size"].as_u64().unwrap_or(0); let html = v["html_url"].clone(); let name = v["name"].clone();
+        if v["type"] != "file" { return Ok(json!({ "kind": "other", "type": v["type"], "name": name, "html_url": html, "note": "This item is a link or submodule; open it on GitHub." })); }
+        if size > MAX || v["content"].as_str().map(|c| c.is_empty()).unwrap_or(true) { return Ok(json!({ "kind": "file", "name": name, "path": path, "size": size, "too_large": true, "html_url": html, "note": format!("This file is {:.1} MB; files over 1 MB are not shown here. Open it on GitHub.", size as f64 / 1048576.0) })); }
+        let raw: String = v["content"].as_str().unwrap_or("").chars().filter(|c| !c.is_whitespace()).collect();
+        let bytes = base64::engine::general_purpose::STANDARD.decode(raw).map_err(|_| ApiError::invalid("GitHub returned content that could not be decoded."))?;
+        if bytes[..bytes.len().min(8192)].contains(&0) { return Ok(json!({ "kind": "file", "name": name, "path": path, "size": size, "binary": true, "html_url": html })); }
+        Ok(json!({ "kind": "file", "name": name, "path": path, "size": size, "text": String::from_utf8_lossy(&bytes), "html_url": html }))
+    }
+
     pub(crate) fn app_op(&self, op: &str, a: &Args, c: CancelToken) -> Res {
         match op {
             "app.info" => {
@@ -73,6 +94,7 @@ impl Service {
                 Ok(json!({ "connected": false, "note": "Disconnected. Local repositories and files were not changed." }))
             }
             "remote_repos.list" => self.list_remote_repos(a.b("refresh")),
+            "remote_repos.contents" => self.remote_contents(&a),
             "remote_repos.branches" => { let gh = self.gh()?; Ok(json!(gh.list_branches(&a.s("owner")?, &a.s("name")?)?)) }
             "mapping.list" => self.mapping_list(c),
             "mapping.open_local" => {

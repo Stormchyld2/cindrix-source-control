@@ -69,6 +69,15 @@ impl Client {
         Ok(conv(self.send_json::<RawRepo>("POST", &format!("/repos/{tpl_owner}/{tpl_name}/generate"),
             &json!({ "owner": owner, "name": name, "description": description, "private": private }))?))
     }
+    /// Read-only listing / content of a path in a repository at a ref (GitHub contents API). Nothing is written or cloned.
+    pub fn contents(&self, owner: &str, name: &str, git_ref: &str, path: &str) -> Result<Value> {
+        check_slug(owner)?; check_slug(name)?;
+        if git_ref.is_empty() || git_ref.chars().any(|c| c.is_control()) || git_ref.contains("..") { return Err(GhError::Invalid("That branch or tag name is not valid.".into())); }
+        if path.contains('\\') || path.starts_with('/') || path.split('/').any(|p| p == ".." || p == ".") { return Err(GhError::Invalid("That path is not valid.".into())); }
+        let enc = |s: &str| -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() };
+        let p = path.split('/').filter(|x| !x.is_empty()).map(enc).collect::<Vec<_>>().join("/");
+        self.get_json(&format!("/repos/{owner}/{name}/contents/{p}?ref={}", enc(git_ref)))
+    }
     pub fn list_branches(&self, owner: &str, name: &str) -> Result<Vec<String>> {
         check_slug(owner)?; check_slug(name)?;
         let v: Vec<Value> = self.paginate(&format!("/repos/{owner}/{name}/branches?per_page=100"), 10, |v| v)?;

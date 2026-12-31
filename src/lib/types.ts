@@ -111,3 +111,9 @@ export interface ToolStatus { id: string; label: string; required: boolean; rang
 export interface ToolchainReport { tools: ToolStatus[]; winget: ToolStatus; platform: string; ready: boolean; blocking: string[]; setup_order: string[] }
 export type PlanStep = { type: 'run'; program: string; args: string[]; env: Record<string, string>; display: string } | { type: 'download'; tool: string; url: string; display: string } | { type: 'open'; url: string; display: string };
 export interface InstallPlan { tool: string; label: string; required: string; available: boolean; unavailable_reason: string | null; mechanism?: string; source?: { name: string; url: string }; proposed?: string; destination?: string; network: boolean; admin: boolean; changes: string[]; restart: string; prerequisites: string[]; steps: PlanStep[]; command: string }
+
+export interface RemoteEntry { name: string; path: string; type: 'file' | 'dir' | 'symlink' | 'submodule'; size: number }
+export type RemoteContents =
+  | { kind: 'dir'; path: string; entries: RemoteEntry[] }
+  | { kind: 'file'; name: string; path: string; size: number; text?: string; binary?: boolean; too_large?: boolean; html_url: string; note?: string }
+  | { kind: 'other'; type: string; name: string; html_url: string; note: string };

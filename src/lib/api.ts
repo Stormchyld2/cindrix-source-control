@@ -21,6 +21,7 @@ export const api = {
     disconnect: () => c<{ connected: false; note: string }>('github.disconnect'),
     repos: (refresh: boolean) => c<T.RemoteRepoList>('remote_repos.list', { refresh }),
     branches: (owner: string, name: string) => c<string[]>('remote_repos.branches', { owner, name }),
+    contents: (owner: string, name: string, ref: string, path: string) => c<T.RemoteContents>('remote_repos.contents', { owner, name, ref, path }),
     visibility: (owner: string, name: string) => c<{ full_name: string; private: boolean; permission_push: boolean; html_url: string; default_branch: string }>('remote_repos.visibility', { owner, name }),
     setVisibility: (owner: string, name: string, priv: boolean) => c<{ changed: boolean; private: boolean; verified?: boolean; note: string }>('remote_repos.set_visibility', { owner, name, private: priv, confirmed: true }),
   },

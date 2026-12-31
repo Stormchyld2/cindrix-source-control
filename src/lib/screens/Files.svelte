@@ -1,6 +1,7 @@
 <script lang="ts">
+  import RemoteBrowser from '../files/RemoteBrowser.svelte';
   import { onMount } from 'svelte';
-  import { Save, SaveAll, GitCommitHorizontal, Columns2, Rows2, Maximize2, Minimize2, RotateCcw, PanelLeft, PanelRight, FolderTree, Search, History as HistoryIcon, Eye, Pencil, Columns, TriangleAlert, LayoutDashboard, Undo2, Redo2, FileDiff as DiffIcon } from '@lucide/svelte';
+  import { Save, SaveAll, GitCommitHorizontal, Columns2, Rows2, Maximize2, Minimize2, RotateCcw, PanelLeft, PanelRight, FolderTree, Search, Globe, History as HistoryIcon, Eye, Pencil, Columns, TriangleAlert, LayoutDashboard, Undo2, Redo2, FileDiff as DiffIcon } from '@lucide/svelte';
   import { app } from '../stores/app.svelte';
   import { files, modelOf } from '../stores/files.svelte';
   import { layout } from '../stores/layout.svelte';
@@ -83,8 +84,8 @@
   <div class="main">
     {#if L.explorer.visible && !L.maximized}
       <aside class="side" style:width="{L.explorer.width}px">
-        <div class="tabsx" role="tablist"><button role="tab" aria-selected={L.explorer.tab === 'files'} class:on={L.explorer.tab === 'files'} onclick={() => { L.explorer.tab = 'files'; touch(); }}><FolderTree size={15} /> Files</button><button role="tab" aria-selected={L.explorer.tab === 'search'} class:on={L.explorer.tab === 'search'} onclick={() => { L.explorer.tab = 'search'; touch(); }}><Search size={15} /> Search</button></div>
-        {#if L.explorer.tab === 'files'}<FileExplorer />{:else}<SearchPanel onopen={openAt} />{/if}
+        <div class="tabsx" role="tablist"><button role="tab" aria-selected={L.explorer.tab === 'files'} class:on={L.explorer.tab === 'files'} onclick={() => { L.explorer.tab = 'files'; touch(); }}><FolderTree size={15} /> Files</button><button role="tab" aria-selected={L.explorer.tab === 'search'} class:on={L.explorer.tab === 'search'} onclick={() => { L.explorer.tab = 'search'; touch(); }}><Search size={15} /> Search</button><button role="tab" aria-selected={L.explorer.tab === 'remote'} class:on={L.explorer.tab === 'remote'} onclick={() => { L.explorer.tab = 'remote'; touch(); }} title="Browse the repository on GitHub (read-only)"><Globe size={15} /> GitHub</button></div>
+        {#if L.explorer.tab === 'files'}<FileExplorer />{:else if L.explorer.tab === 'remote'}<RemoteBrowser />{:else}<SearchPanel onopen={openAt} />{/if}
       </aside>
       <div class="gut" role="separator" aria-orientation="vertical" aria-label="Resize explorer" tabindex="0" onpointerdown={(e) => startDrag(e, 'explorer')}></div>
     {/if}
