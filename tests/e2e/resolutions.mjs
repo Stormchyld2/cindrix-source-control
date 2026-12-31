@@ -13,7 +13,7 @@ seed(); const s = await startServices(); await s.call('mapping.open_local', { pa
 const browser = await chromium.launch();
 for (const [label, w, h] of SIZES) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 }); const page = await ctx.newPage();
-  await page.goto(s.url); await page.waitForSelector('.shell'); await page.dblclick(`.repo:has-text("${N}")`); await page.waitForTimeout(800);
+  await page.goto(s.url); await page.waitForSelector('.shell'); await page.waitForTimeout(1800) /* let the app restore its last page first */; await page.locator('nav.side').getByRole('button', { name: 'Repositories', exact: true }).click(); await page.waitForTimeout(500); await page.dblclick(`.repo:has-text("${N}")`); await page.waitForTimeout(800);
   const problems = [];
   for (const name of SCREENS) {
     await page.locator('nav.side').getByRole('button', { name, exact: true }).click(); await page.waitForTimeout(450);

@@ -118,6 +118,35 @@ jobs:
           path: artifacts/resolutions
           if-no-files-found: warn
           retention-days: 7
+      - name: "Layout - dock row, IDE-only panels, workspace colour (remediation §6)"
+        shell: bash
+        env:
+          E2E_ROOT: ${{ runner.temp }}/e2e-layout
+          SC_DEVSERVER: ${{ github.workspace }}/target/debug/sc-devserver.exe
+        run: node tests/e2e/layout.mjs
+      - name: IDE context menus (remediation §7)
+        shell: bash
+        env:
+          E2E_ROOT: ${{ runner.temp }}/e2e-ctx
+          SC_DEVSERVER: ${{ github.workspace }}/target/debug/sc-devserver.exe
+        run: node tests/e2e/contextmenus.mjs
+      - name: Editor settings, shortcuts and extensions (remediation §11.4-11.5)
+        shell: bash
+        env:
+          E2E_ROOT: ${{ runner.temp }}/e2e-editor
+          SC_DEVSERVER: ${{ github.workspace }}/target/debug/sc-devserver.exe
+        run: node tests/e2e/editorcfg.mjs
+      - name: Read-only remote repository browsing against a local GitHub-shaped server (remediation §11.3)
+        shell: bash
+        env:
+          E2E_ROOT: ${{ runner.temp }}/e2e-remote
+          SC_DEVSERVER: ${{ github.workspace }}/target/debug/sc-devserver.exe
+        run: node tests/e2e/remote.mjs
+      - name: Toolchain provisioning, real isolated Rust install in a sandbox folder (network; remediation §9, §13)
+        shell: bash
+        env:
+          CINDRIX_NETWORK_TESTS: "1"
+        run: cargo test -p cindrix-core --test toolchain --locked -- --nocapture
       - name: Live GitHub API verification (real REST, this repository, temporary draft release only)
         shell: bash
         env:
