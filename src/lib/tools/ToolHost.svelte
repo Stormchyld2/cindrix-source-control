@@ -58,7 +58,7 @@
 </div>
 </div>
 <style>
-  .dock { position: sticky; bottom: 0; z-index: 5; flex: none; display: flex; flex-direction: column; margin-top: auto; }
+  .dock { flex: none; display: flex; flex-direction: column; position: relative; z-index: 5; }
   .tray { display: flex; flex-direction: column; border-top: 1px solid var(--border-strong, #2a4560); background: var(--bg-card, #0d1b2b); min-height: 0; flex: none; position: relative; } .rs { position: absolute; top: -3px; left: 0; right: 0; height: 6px; cursor: row-resize; z-index: 2; } .rs:hover, .rs:focus { background: #1d7fd066; }
   .th { display: flex; align-items: center; gap: 2px; padding: 0 6px; border-bottom: 1px solid var(--border); min-height: 34px; } .th button, .fh button { background: none; border: none; color: inherit; border-radius: 4px; padding: 4px 8px; display: inline-flex; gap: 6px; align-items: center; } .th button:hover, .fh button:hover { background: var(--bg-hover); }
   .tt.on { box-shadow: inset 0 -2px #1d7fd0; color: #fff; } .tb { flex: 1; display: flex; min-height: 0; }

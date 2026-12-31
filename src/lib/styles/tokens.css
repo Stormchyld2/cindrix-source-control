@@ -1,10 +1,10 @@
 /* Cindrix design tokens — extracted from the owner-approved mockups (see docs/DESIGN.md). */
 :root {
-  --bg-app: #08131f;
-  --bg-sidebar: #06101c;
-  --bg-titlebar: #0a1523;
-  --bg-panel: #0c1927;
-  --bg-panel-2: #0f1f31;
+  --bg-app: #080E16; /* owner-approved main workspace background */
+  --bg-sidebar: #060B12;
+  --bg-titlebar: #0a121d;
+  --bg-panel: #0d1825;
+  --bg-panel-2: #101e2e;
   --bg-raised: #132335;
   --bg-input: #0a1727;
   --bg-hover: #10253b;

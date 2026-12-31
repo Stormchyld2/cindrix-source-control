@@ -36,6 +36,8 @@
   const collapsed = $derived(app.prefs?.nav_collapsed ?? true);
   let switching = $state(false); let notes = $state(false);
   const toggleNav = () => void app.setPref({ nav_collapsed: !collapsed });
+  /** Terminal, Output and Problems belong to the IDE pages only; their sessions live in the tools store and survive page changes. */
+  const ideScreen = $derived(['files', 'environment', 'testing'].includes(app.screen));
   const needsRepo = (s: Screen) => ['files', 'environment', 'testing', 'changes', 'history', 'branches', 'actions', 'releases'].includes(s);
   const win = runtime().host.window;
   let maximized = $state(false);
@@ -103,6 +105,7 @@
   </nav>
 
   <main class="main">
+    <div class="page">
     {#if app.gitMissing}
       <div class="banner danger" style="margin:16px 20px 0"><TriangleAlert size={20} /><div class="selectable"><b>Git is not installed.</b> {app.info?.git.remediation ?? 'Install Git for Windows, then refresh in Settings.'}</div><button class="btn small" onclick={() => app.go('settings')}>Open Settings</button></div>
     {/if}
@@ -116,7 +119,8 @@
       {/if}
     {:else if app.screen === 'repositories'}<Repositories />
     {:else}<Settings />{/if}
-    {#if app.moduleOn('panels')}<ToolHost />{/if}
+    </div>
+    {#if app.moduleOn('panels') && ideScreen}<ToolHost />{/if}
   </main>
 </div>
 {#if notes}<NotificationsDialog onclose={() => (notes = false)} />{/if}
@@ -144,5 +148,7 @@
   .ws { width: 100%; background: var(--bg-raised); border: 1px solid var(--border-strong); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px; text-align: left; margin-top: 10px; }
   .side :global(.menu) { width: 100%; } .side :global(.trig) { width: 100%; text-align: left; }
   .wsn { font-size: 15px; } .wss { font-size: 14px; }
-  .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; }
+  /* The page scrolls inside its own region; the tool dock is a separate row below it, so nothing is covered or clipped. */
+  .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+  .page { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
 </style>

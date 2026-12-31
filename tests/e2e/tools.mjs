@@ -8,6 +8,7 @@ process.on('uncaughtException', (e) => { console.log('FATAL', e.message); proces
 seed(); const s = await startServices(); await s.call('mapping.open_local', { path: work });
 const { browser, page, errors } = await launch(s.url);
 await page.dblclick(`.repo:has-text("${N}")`); await page.waitForTimeout(1000);
+await page.locator('nav.side').getByRole('button', { name: 'Files', exact: true }).click(); await page.waitForSelector('[role="treeitem"]');
 const strip = page.getByRole('toolbar', { name: 'Panels' });
 const term = () => page.getByRole('log', { name: 'Terminal output' });
 const send = async (c) => { await page.getByLabel('Terminal command').fill(c); await page.keyboard.press('Enter'); };
