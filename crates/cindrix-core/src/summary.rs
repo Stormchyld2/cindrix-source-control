@@ -30,9 +30,15 @@ pub fn summarize(git: &GitRunner, m: &RepoMapping) -> Value {
         v["upstream_gone"] = json!(st.upstream_gone);
     }
     if let Ok(rs) = repo.remotes() {
-        let o = rs.iter().find(|r| r.name == "origin").or(rs.first());
+        // Remote identity comes from the live remote URL, never from the folder name. Prefer origin, then any GitHub remote.
+        let o = rs.iter().find(|r| r.name == "origin" && parse_github_slug(&r.fetch_url).is_some())
+            .or_else(|| rs.iter().find(|r| parse_github_slug(&r.fetch_url).is_some()))
+            .or_else(|| rs.iter().find(|r| r.name == "origin")).or(rs.first());
         v["remote_url"] = json!(o.map(|r| r.fetch_url.clone()));
-        if let Some((ow, n)) = o.and_then(|r| parse_github_slug(&r.fetch_url)) { v["github"] = json!({ "owner": ow, "name": n }); }
+        if let Some((ow, n)) = o.and_then(|r| parse_github_slug(&r.fetch_url)) {
+            v["remote_full_name"] = json!(format!("{ow}/{n}"));
+            v["github"] = json!({ "owner": ow, "name": n });
+        }
     }
     if let Ok(l) = repo.log(&cindrix_git::LogQuery { limit: 1, ..Default::default() }) {
         if let Some(c) = l.first() { v["last_commit"] = json!({ "short": c.short, "subject": c.subject, "date": c.date_iso, "author": c.author }); }

@@ -3,6 +3,7 @@
   import { Lock, Globe, GitBranch, RefreshCw, ArrowDown, ArrowUp, ChevronDown, Check } from '@lucide/svelte';
   import { app } from '../stores/app.svelte';
   import { api } from '../api';
+  import { remoteFor } from '../identity';
   import Menu from './Menu.svelte';
   import Avatar from './Avatar.svelte';
   import type { Branch } from '../types';
@@ -27,7 +28,7 @@
     return app.run('Pushing', (o) => api.repo.push(m.id, !st.upstream || st.upstream_gone, o), { cancellable: true, success: 'Pushed to the remote.' });
   };
   const slug = $derived(m?.remote_full_name ?? m?.display_name ?? '');
-  const isPrivate = $derived(app.remoteList?.repos.find((r) => r.full_name.toLowerCase() === (m?.remote_full_name ?? '').toLowerCase())?.private);
+  const isPrivate = $derived((m ? remoteFor(m, app.remoteList?.repos ?? []) : null)?.private);
 </script>
 
 {#if m}

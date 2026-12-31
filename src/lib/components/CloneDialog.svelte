@@ -4,11 +4,12 @@
   import { app } from '../stores/app.svelte';
   import { api } from '../api';
   import type { RemoteRepo } from '../types';
+  import { workspacesFor } from '../identity';
   let { repo = null, onclose }: { repo?: RemoteRepo | null; onclose: () => void } = $props();
   let mode = $state<'github' | 'url'>(repo || (app.remoteList?.repos.length ?? 0) > 0 ? 'github' : 'url');
   let full = $state(repo?.full_name ?? ''); let url = $state(''); let parent = $state(app.prefs?.workspace_location ?? ''); let dest = $state(''); let touched = $state(false);
   let filter = $state('');
-  const repos = $derived((app.remoteList?.repos ?? []).filter((r) => !app.mappings.some((m) => m.remote_full_name?.toLowerCase() === r.full_name.toLowerCase()) && r.full_name.toLowerCase().includes(filter.toLowerCase())));
+  const repos = $derived((app.remoteList?.repos ?? []).filter((r) => r.full_name.toLowerCase().includes(filter.toLowerCase())));
   const name = $derived(mode === 'github' ? full.split('/')[1] ?? '' : (url.split('/').pop() ?? '').replace(/\.git$/, ''));
   $effect(() => { if (!touched) dest = parent && name ? `${parent.replace(/[\\/]+$/, '')}${parent.includes('\\') || /^[A-Za-z]:/.test(parent) ? '\\' : '/'}${name}` : ''; });
   let check = $state<{ valid: boolean; exists: boolean; empty: boolean } | null>(null);
@@ -26,7 +27,7 @@
     {:else}
       <input class="field" type="search" placeholder="Filter repositories…" bind:value={filter} aria-label="Filter repositories" />
       <div class="pick" role="listbox" aria-label="Repositories">
-        {#each repos as r}<button role="option" aria-selected={full === r.full_name} class:on={full === r.full_name} onclick={() => (full = r.full_name)}><b>{r.full_name}</b><span class="badge">{r.private ? 'Private' : 'Public'}</span></button>{:else}<div class="muted" style="padding:12px">No unmapped repositories match.</div>{/each}
+        {#each repos as r}<button role="option" aria-selected={full === r.full_name} class:on={full === r.full_name} onclick={() => (full = r.full_name)}><b>{r.full_name}</b><span class="badge">{r.private ? 'Private' : 'Public'}</span>{#if workspacesFor(r, app.mappings).length}<span class="badge info">On this computer ×{workspacesFor(r, app.mappings).length}</span>{/if}</button>{:else}<div class="muted" style="padding:12px">No repositories match.</div>{/each}
       </div>
     {/if}
   {:else}

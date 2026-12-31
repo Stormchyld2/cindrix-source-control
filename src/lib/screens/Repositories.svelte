@@ -13,6 +13,7 @@
   import ConnectFolderDialog from '../components/ConnectFolderDialog.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import type { MappingSummary, RemoteRepo } from '../types';
+  import { remoteFor } from '../identity';
 
   interface RowItem { key: string; name: string; owner: string; full: string; local: MappingSummary | null; remote: RemoteRepo | null; activity: string | null }
   let q = $state(''); let scope = $state<'all' | 'local' | 'remote'>('all'); let vis = $state<'all' | 'private' | 'public' | 'template'>('all');
@@ -25,8 +26,8 @@
   const items = $derived.by<RowItem[]>(() => {
     const out: RowItem[] = []; const used = new Set<string>();
     for (const m of app.mappings) {
-      const full = m.remote_full_name ?? m.display_name;
-      const r = app.remoteList?.repos.find((x) => x.full_name.toLowerCase() === (m.remote_full_name ?? '').toLowerCase()) ?? null;
+      const r = remoteFor(m, app.remoteList?.repos ?? []);
+      const full = r?.full_name ?? m.remote_full_name ?? m.display_name;
       if (r) used.add(r.full_name.toLowerCase());
       out.push({ key: m.id, name: m.display_name, owner: m.remote_full_name?.split('/')[0] ?? '', full, local: m, remote: r, activity: m.last_commit?.date ?? r?.pushed_at ?? null });
     }
@@ -40,7 +41,7 @@
   ).sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name) : (b.activity ?? '').localeCompare(a.activity ?? '')));
   const sel = $derived(items.find((i) => i.key === selected) ?? shown[0] ?? null);
   const mappedCount = $derived(app.mappings.length);
-  const totalCount = $derived(new Set([...app.mappings.map((m) => (m.remote_full_name ?? m.display_name).toLowerCase()), ...(app.remoteList?.repos.map((r) => r.full_name.toLowerCase()) ?? [])]).size);
+  const totalCount = $derived(new Set([...app.mappings.map((m) => (remoteFor(m, app.remoteList?.repos ?? [])?.full_name ?? m.remote_full_name ?? m.display_name).toLowerCase()), ...(app.remoteList?.repos.map((r) => r.full_name.toLowerCase()) ?? [])]).size);
   const behind = $derived(app.mappings.filter((m) => (m.behind ?? 0) > 0).length);
   const unknown = $derived(app.mappings.filter((m) => !m.exists || !m.is_repo).length);
   const ahead = $derived(app.mappings.filter((m) => (m.ahead ?? 0) > 0).length);
@@ -70,6 +71,8 @@
     return { t: 'Up to date', c: 'ok' };
   }
   const gh = (url: string) => runtime().host.openUrl(url);
+  /** The GitHub page for exactly this row (its own remote identity), never whatever is currently selected or active. */
+  const urlFor = (i: RowItem): string | null => i.remote?.html_url ?? (i.local?.github ? `https://github.com/${i.local.github.owner}/${i.local.github.name}` : null);
   const stale = $derived(app.remoteList?.stale ?? false);
 </script>
 
@@ -132,7 +135,7 @@
           {:else}
             <button class="btn small" onclick={(e) => { e.stopPropagation(); cloneRepo = i.remote; dlg = 'clone'; }}><Download size={15} /> Clone</button>
           {/if}
-          {#if i.remote}<button class="btn icon" aria-label="Open on GitHub" title="Open on GitHub" onclick={(e) => { e.stopPropagation(); gh(i.remote!.html_url); }}><Github size={18} /></button>{/if}
+          {#if urlFor(i)}<button class="btn icon" aria-label="Open on GitHub" title="Open on GitHub" onclick={(e) => { e.stopPropagation(); gh(urlFor(i)!); }}><Github size={18} /></button>{/if}
           <Menu items={m ? [
             { label: 'Open in Changes', onclick: () => open(m) }, { label: 'Make active workspace', onclick: () => app.setActive(m.id) },
             { label: 'Fetch', onclick: async () => { if (await app.setActive(m.id)) app.run('Fetching', (o) => api.repo.fetch(m.id, o), { cancellable: true, success: 'Fetched.' }); } },
@@ -163,7 +166,7 @@
       <span class="row">State: {#if sel.local}{#if sel.local.clean}<Check size={15} class="ok" /> Clean (no local changes){:else if sel.local.clean === false}<span class="dot warn"></span> {sel.local.changes} uncommitted change{sel.local.changes === 1 ? '' : 's'}{:else}Unknown{/if}{:else}Not cloned{/if}</span>
     {:else}<span class="muted">No repository selected</span>{/if}
     <div class="grow"></div>
-    <button class="btn" disabled={!sel?.remote} onclick={() => sel?.remote && gh(sel.remote.html_url)}><Github size={16} /> Open on GitHub <ExternalLink size={14} /></button>
+    <button class="btn" disabled={!sel || !urlFor(sel)} onclick={() => sel && urlFor(sel) && gh(urlFor(sel)!)}><Github size={16} /> Open on GitHub <ExternalLink size={14} /></button>
     <button class="btn" disabled={!sel?.local} onclick={() => sel?.local && runtime().host.reveal(sel.local.local_path).catch(app.fail)}><FolderOpen size={16} /> Open in Explorer</button>
   </footer>
 </div>

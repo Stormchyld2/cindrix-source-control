@@ -110,3 +110,32 @@ fn branch_rename_is_local_first_and_remote_rename_is_a_separate_confirmed_step()
     assert_eq!(s.call("repo.rename_branch_remote", json!({"repo": id, "old":"main", "new":"trunk"}), None).unwrap_err().kind, "confirmation_required");
     assert!(e.log.lock().unwrap().is_empty());
 }
+
+/// Owner finding (§4.1): a repository cloned into a custom-named folder must be associated with its remote by the
+/// remote URL, and a stored mapping with no/stale identity is reconciled from the live remote on listing.
+#[test]
+fn custom_named_folder_is_reconciled_to_remote_identity() {
+    let e = env(); let s = svc(&e);
+    let a = e.work.join("totally-different-name");
+    fs::create_dir_all(&a).unwrap();
+    git(&a, &["init", "-q", "-b", "main"]);
+    git(&a, &["remote", "add", "origin", "https://github.com/me/Template-Made.git"]);
+    let b = e.work.join("second-copy");
+    fs::create_dir_all(&b).unwrap();
+    git(&b, &["init", "-q", "-b", "main"]);
+    git(&b, &["remote", "add", "origin", "git@github.com:me/Template-Made.git"]);
+    for p in [&a, &b] { s.call("mapping.open_local", json!({"path": p.display().to_string()}), None).unwrap(); }
+    // Simulate an older mapping that lost its identity.
+    let sf = e.data.join("settings.json");
+    let mut v: Value = serde_json::from_slice(&fs::read(&sf).unwrap()).unwrap();
+    for m in v["mappings"].as_array_mut().unwrap() { m["remote_full_name"] = Value::Null; }
+    fs::write(&sf, serde_json::to_vec(&v).unwrap()).unwrap();
+    let svc2 = Service::new(ServiceConfig { data_dir: e.data.clone(), askpass_exe: PathBuf::from("askpass"), creds: Box::new(MemoryStore::default()), github_base: Some((e.srv.base.clone(), e.srv.base.clone())), app_version: "t".into() });
+    let l = svc2.call("mapping.list", json!({}), None).unwrap();
+    let ms = l["mappings"].as_array().unwrap();
+    assert_eq!(ms.len(), 2, "both workspaces are kept");
+    for m in ms { assert_eq!(m["remote_full_name"], json!("me/Template-Made")); }
+    // Persisted: a fresh service reads the reconciled identity without relisting.
+    let again: Value = serde_json::from_slice(&fs::read(&sf).unwrap()).unwrap();
+    assert!(again["mappings"].as_array().unwrap().iter().all(|m| m["remote_full_name"] == json!("me/Template-Made")));
+}

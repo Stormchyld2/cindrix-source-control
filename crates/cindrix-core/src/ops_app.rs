@@ -241,6 +241,17 @@ impl Service {
             let hs: Vec<_> = s.mappings.iter().map(|m| { let g = git.clone(); sc.spawn(move || summarize(&g, m)) }).collect();
             hs.into_iter().filter_map(|h| h.join().ok()).collect()
         });
+        // Reconcile stored identity with the live remote URL (a clone into a custom folder, a renamed or re-pointed remote).
+        let fixes: Vec<(String, Option<String>, Option<String>)> = out.iter().filter_map(|v| {
+            let id = v["id"].as_str()?.to_string();
+            let live = v["remote_full_name"].as_str().map(|x| x.to_string());
+            let stored = s.mappings.iter().find(|m| m.id == id)?.remote_full_name.clone();
+            if v["is_repo"].as_bool() != Some(true) { return None; }
+            if live.is_some() && live.as_deref().map(|x| x.to_lowercase()) != stored.as_deref().map(|x| x.to_lowercase()) { Some((id, live, v["remote_url"].as_str().map(|x| x.to_string()))) } else { None }
+        }).collect();
+        if !fixes.is_empty() {
+            let _ = self.update_settings(|st| { for (id, full, url) in &fixes { if let Some(m) = st.mappings.iter_mut().find(|m| &m.id == id) { m.remote_full_name = full.clone(); m.remote_url = url.clone(); } } Ok(()) });
+        }
         Ok(json!({ "mappings": out, "active": s.active_mapping }))
     }
 
