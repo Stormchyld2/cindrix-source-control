@@ -21,6 +21,7 @@ sha2 = "0.10"
 ureq = "3"
 semver = "1"
 yaml-rust2 = "0.13"
+portable-pty = "0.9"
 
 [dev-dependencies]
 tempfile.workspace = true

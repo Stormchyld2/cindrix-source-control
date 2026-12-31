@@ -65,8 +65,9 @@ await step('editor menu has the standard IDE entries', async () => {
 });
 await step('Terminal and Problems menus', async () => {
   await page.getByRole('toolbar', { name: 'Panels' }).getByRole('button', { name: 'Terminal panel' }).click();
-  await page.getByRole('log', { name: 'Terminal output' }).click({ button: 'right' }); await menu.waitFor();
-  has(await items(), 'Copy', 'Paste', 'Select All', 'Clear', 'New Session', 'Stop Session'); await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Start terminal' }).click(); await page.locator('[data-terminal]').first().waitFor();
+  await page.locator('[data-terminal]').first().click({ button: 'right' }); await menu.waitFor();
+  has(await items(), 'Copy', 'Paste', 'Select All', 'Find', 'Clear', 'New Terminal', 'Stop Session'); await page.keyboard.press('Escape');
   await page.getByRole('toolbar', { name: 'Panels' }).getByRole('button', { name: 'Problems panel' }).click(); await page.waitForTimeout(300);
 });
 console.log(failed ? `${failed} FAILED` : 'ALL PASSED'); await browser.close(); await s.stop?.(); process.exit(failed ? 1 : 0);

@@ -10,6 +10,7 @@ mod ops_dev;
 pub mod toolchain;
 mod ops_fs;
 mod ops_proc;
+mod pty;
 pub mod process;
 mod ops_repo;
 mod service;

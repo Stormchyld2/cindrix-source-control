@@ -37,3 +37,30 @@ impl Service {
         }
     }
 }
+
+impl Service {
+    /// `pty.*`: interactive terminal sessions. Starting one is an explicit user action (button or first keystroke); nothing starts by itself.
+    pub(crate) fn pty_op(&self, op: &str, a: &Args) -> Res {
+        use base64::Engine as _;
+        match op {
+            "pty.start" => {
+                let root = self.resolve_path(a)?; let rel = a.os("cwd").unwrap_or_default();
+                let cwd = if rel.is_empty() { root.clone() } else { confine(&root, &rel, false)? };
+                if !cwd.is_dir() { return Err(ApiError::invalid("The working folder does not exist.")); }
+                let shell = a.os("shell").unwrap_or_else(|| if cfg!(windows) { "powershell".into() } else { "sh".into() });
+                let shells = process::available_shells();
+                let path = shells.as_array().and_then(|v| v.iter().find(|s| s["id"] == shell.as_str())).and_then(|s| s["path"].as_str().map(std::path::PathBuf::from))
+                    .ok_or_else(|| ApiError::new("shell_not_found", format!("The shell '{shell}' was not found on this computer.")))?;
+                let label = a.os("label").unwrap_or_else(|| shell.clone());
+                self.ptys.start(crate::pty::PtySpec { repo: a.os("repo"), cwd, cwd_rel: rel, shell, shell_path: path, cols: a.ou("cols").unwrap_or(100) as u16, rows: a.ou("rows").unwrap_or(30) as u16, env: a.pairs("env"), label })
+            }
+            "pty.write" => { let data = a.s("data_b64")?; let bytes = base64::engine::general_purpose::STANDARD.decode(data.as_bytes()).map_err(|_| ApiError::invalid("The input was not valid."))?; self.ptys.write(&a.s("id")?, &bytes) }
+            "pty.resize" => self.ptys.resize(&a.s("id")?, a.ou("cols").unwrap_or(100) as u16, a.ou("rows").unwrap_or(30) as u16),
+            "pty.poll" => self.ptys.poll(&a.s("id")?, a.ou("since").unwrap_or(0)),
+            "pty.kill" => self.ptys.kill(&a.s("id")?),
+            "pty.remove" => Ok(self.ptys.remove(&a.s("id")?)),
+            "pty.list" => Ok(json!({ "sessions": self.ptys.list(a.os("repo").as_deref()) })),
+            _ => Err(ApiError::invalid(format!("unknown operation '{op}'"))),
+        }
+    }
+}

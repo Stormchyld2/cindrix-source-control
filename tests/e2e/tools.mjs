@@ -10,18 +10,35 @@ const { browser, page, errors } = await launch(s.url);
 await page.dblclick(`.repo:has-text("${N}")`); await page.waitForTimeout(1000);
 await page.locator('nav.side').getByRole('button', { name: 'Files', exact: true }).click(); await page.waitForSelector('[role="treeitem"]');
 const strip = page.getByRole('toolbar', { name: 'Panels' });
-const term = () => page.getByRole('log', { name: 'Terminal output' });
-const send = async (c) => { await page.getByLabel('Terminal command').fill(c); await page.keyboard.press('Enter'); };
+const rows = () => page.locator('[data-terminal] .xterm-rows').first();
+const ptys = async () => (await s.call('pty.list', {})).sessions;
+const screen = async () => (await rows().innerText()).replace(/\u00a0/g, ' ');
+const send = async (c) => { await page.locator('[data-terminal] .xterm-helper-textarea').first().focus(); await page.keyboard.type(c); await page.keyboard.press('Enter'); };
+const seen = (re, ms = 20000) => page.waitForFunction((r) => new RegExp(r).test((document.querySelector('[data-terminal] .xterm-rows')?.textContent ?? '').replace(/\u00a0/g, ' ')), re.source, { timeout: ms });
 
 await step('nothing runs when a repository is opened; panels start hidden', async () => {
   assert.equal(await page.locator('section.tray, section.fw').count(), 0);
-  assert.deepEqual(((await s.call('proc.list', {})).processes), []);
+  assert.deepEqual(((await s.call('proc.list', {})).processes), []); assert.deepEqual(await ptys(), []);
 });
-await step('Terminal runs real commands in the repository folder and shows output', async () => {
-  await strip.getByRole('button', { name: 'Terminal panel' }).click(); await page.getByLabel('Terminal command').waitFor();
-  // The typed command is echoed locally, so assert on a computed value that only real shell output can contain.
-  await send(process.platform === 'win32' ? 'Write-Output ("marker-" + (20+22))' : 'echo marker-$((20+22))'); await page.waitForFunction(() => /marker-42/.test(document.querySelector('[aria-label="Terminal output"]')?.textContent ?? ''), null, { timeout: 15000 });
-  await send(process.platform === 'win32' ? '(Get-Location).Path' : 'pwd'); await page.waitForFunction((n) => (document.querySelector('[aria-label="Terminal output"]')?.textContent ?? '').split('\n').some((l) => l.includes(n) && !l.startsWith('>')), N, { timeout: 15000 });
+await step('Terminal is a real interactive terminal in the repository folder; nothing starts until Start is pressed', async () => {
+  await strip.getByRole('button', { name: 'Terminal panel' }).click(); await page.getByRole('button', { name: 'Start terminal' }).waitFor(); assert.deepEqual(await ptys(), [], 'opening the panel starts nothing');
+  await page.getByRole('button', { name: 'Start terminal' }).click(); await page.locator('[data-terminal] .xterm-helper-textarea').first().waitFor();
+  await send(process.platform === 'win32' ? 'Write-Output ("marker-" + (20+22))' : 'echo marker-$((20+22))'); await seen(/marker-42/);
+  await send(process.platform === 'win32' ? '(Get-Location).Path' : 'pwd'); await seen(new RegExp(N));
+  // Interactivity: a program that waits for input receives keystrokes (read), and Ctrl+C interrupts a running command.
+  if (process.platform !== 'win32') { await send('read -p "name? " v; echo got-$v'); await seen(/name\?/); await page.keyboard.type('zed'); await page.keyboard.press('Enter'); await seen(/got-zed/); await send('sleep 30'); await page.waitForTimeout(500); await page.keyboard.press('Control+C'); await send('echo after-interrupt'); await seen(/after-interrupt/, 8000); }
+  else { await send('[Console]::IsOutputRedirected'); await seen(/False/); }
+  assert.equal((await ptys()).length, 1);
+});
+await step('right-click menu offers Copy, Paste, Select All, Find, Clear, New, Split, Stop, Close', async () => {
+  await page.locator('[data-terminal]').first().click({ button: 'right' }); const m = page.getByTestId('context-menu'); await m.waitFor(); const t = await m.innerText();
+  for (const w of ['Copy', 'Paste', 'Select All', 'Find', 'Clear', 'New Terminal', 'Split Terminal', 'Stop Session', 'Close Session']) assert.ok(t.includes(w), `missing ${w}: ${t}`);
+  await page.keyboard.press('Escape');
+});
+await step('a second session and a split view run side by side with independent shells', async () => {
+  await page.getByRole('button', { name: 'Split terminal' }).click(); await page.waitForFunction(() => document.querySelectorAll('[data-terminal]').length === 2, null, { timeout: 15000 });
+  assert.equal((await ptys()).length, 2); assert.equal((await ptys()).filter((x) => !x.exited).length, 2);
+  await page.getByRole('button', { name: 'Split terminal' }).click(); await page.waitForFunction(() => document.querySelectorAll('[data-terminal]').length === 1);
 });
 await step('floating, hiding and re-docking keep the same session and its output', async () => {
   await page.getByRole('button', { name: 'Float Terminal' }).click(); await page.locator('section.fw').waitFor(); assert.equal(await page.locator('section.tray').count(), 0);
@@ -29,9 +46,9 @@ await step('floating, hiding and re-docking keep the same session and its output
   await page.mouse.move(bb.x + 120, bb.y + 8); await page.mouse.down(); await page.mouse.move(bb.x + 220, bb.y + 68, { steps: 5 }); await page.mouse.up();
   const moved = await page.locator('section.fw').boundingBox(); assert.ok(moved.x > box.x + 50 && moved.y > box.y + 30, 'window moved');
   await page.getByRole('button', { name: 'Hide Terminal' }).click(); assert.equal(await page.locator('section.fw').count(), 0);
-  assert.equal((await s.call('proc.list', {})).processes.filter((p) => p.running).length, 1, 'shell still running while hidden');
-  await strip.getByRole('button', { name: 'Terminal panel' }).click(); assert.match(await term().innerText(), /marker-42/);
-  await send('echo still-same-session'); await page.waitForFunction(() => /still-same-session/.test(document.querySelector('[aria-label="Terminal output"]')?.textContent ?? ''), null, { timeout: 8000 });
+  assert.ok((await ptys()).filter((x) => !x.exited).length >= 1, 'shell still running while hidden');
+  await strip.getByRole('button', { name: 'Terminal panel' }).click(); await seen(/marker-42/); assert.match(await screen(), /marker-42/, 'earlier output is replayed after the panel was hidden');
+  await send('echo still-same-session'); await seen(/still-same-session/, 8000);
 });
 await step('panel arrangement persists across a reload and never lands off screen', async () => {
   await page.getByRole('button', { name: 'Float Terminal' }).click(); await page.waitForTimeout(900);
@@ -46,8 +63,8 @@ await step('Problems explains that no language server is running when there is n
   assert.match(await page.locator('section.tray').innerText(), /language server/);
 });
 await step('quitting the page does not leave the session without an owner: Stop ends the shell', async () => {
-  await strip.getByRole('button', { name: 'Terminal panel' }).click(); await page.getByRole('button', { name: 'Stop', exact: true }).click();
-  await page.waitForFunction(async () => true); await page.waitForTimeout(1200);
-  assert.equal((await s.call('proc.list', {})).processes.filter((p) => p.running).length, 0);
+  await strip.getByRole('button', { name: 'Terminal panel' }).click(); await page.getByRole('button', { name: 'Stop session' }).click();
+  await page.waitForTimeout(1500);
+  const before = (await ptys()); assert.ok(before.some((x) => x.exited), 'Stop ended the active shell'); for (const x of before.filter((y) => !y.exited)) await s.call('pty.kill', { id: x.id }); await page.waitForTimeout(1500); assert.equal((await ptys()).filter((x) => !x.exited).length, 0, 'no shell left running');
 });
 console.log('console errors:', errors.filter((e) => !/ResizeObserver|status of 4\d\d/.test(e))); await browser.close(); s.stop(); process.exit(failed ? 1 : 0);

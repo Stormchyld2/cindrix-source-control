@@ -13,7 +13,6 @@ class ToolsState {
   runs = $state<Record<string, Run>>({});
   order = $state<string[]>([]);
   outputSel = $state<string | null>(null);
-  terminals = $state<Record<string, string>>({}); // repo id -> terminal run id
   shells = $state<{ id: string; label: string; path: string }[]>([]);
   shell = $state('');
   history = $state<string[]>([]);
@@ -37,7 +36,7 @@ class ToolsState {
         if (this.runs[p.id]) continue; const kind = p.command ? 'task' : 'terminal';
         const r = await api.proc.poll(p.id, 0).catch(() => null); if (!r) continue;
         this.runs[p.id] = { ...p, kind, segs: [{ s: 'meta', t: '(reconnected after the window reloaded)\n' }, ...r.chunks.map((c) => ({ s: c.stream, t: c.text }) as Seg)], next: r.next, dropped: r.dropped, running: r.running };
-        this.order.push(p.id); if (kind === 'terminal' && p.running && p.repo) this.terminals[p.repo] = p.id; if (kind === 'task') this.outputSel = p.id;
+        this.order.push(p.id); if (kind === 'task') this.outputSel = p.id;
       }
     } catch { /* nothing to adopt */ }
   }
@@ -67,20 +66,6 @@ class ToolsState {
       this.outputSel = id; if (layout.data.tools.output.mode === 'hidden') { layout.data.tools.output.mode = 'docked'; layout.touch(); } this.trayActive = 'output';
       return id;
     } catch (e) { app.fail(e); return null; }
-  }
-  async openTerminal(restart = false, cwd?: string): Promise<string | null> {
-    const repo = app.activeId; if (!repo) return null; await this.init();
-    const cur = this.terminals[repo]; if (cur && !restart && this.runs[cur]?.running) return cur;
-    if (cur && restart) { try { await api.proc.cancel(cur); } catch { /* already gone */ } }
-    try {
-      const { id } = await api.proc.start(repo, { shell: this.shell, interactive: true, label: 'Terminal', ...(cwd ? { cwd } : {}) });
-      this.add({ id, label: 'Terminal', shell: this.shell, command: '', cwd: '', repo, modifies: false, running: true, exit_code: null, cancelled: false, timed_out: false, elapsed_ms: 0, started_at: '' }, 'terminal', `${this.shells.find((s) => s.id === this.shell)?.label ?? this.shell} — commands you type run in this repository's folder.\n`);
-      this.terminals[repo] = id; return id;
-    } catch (e) { app.fail(e); return null; }
-  }
-  async send(id: string, line: string) {
-    const r = this.runs[id]; if (!r) return; r.segs.push({ s: 'in', t: `> ${line}\n` }); if (line.trim() && this.history[this.history.length - 1] !== line) this.history.push(line);
-    try { await api.proc.write(id, line + '\n'); } catch (e) { app.fail(e); }
   }
   async cancel(id: string) { try { await api.proc.cancel(id); } catch (e) { app.fail(e); } }
   clearFinished() { for (const id of [...this.order]) { const r = this.runs[id]; if (r && !r.running && r.kind === 'task') { delete this.runs[id]; this.order = this.order.filter((x) => x !== id); void api.proc.remove(id).catch(() => {}); } } if (this.outputSel && !this.runs[this.outputSel]) this.outputSel = this.order.filter((i) => this.runs[i]?.kind === 'task').at(-1) ?? null; }

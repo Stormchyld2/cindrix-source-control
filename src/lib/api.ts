@@ -152,3 +152,13 @@ export const api = {
     recoveryClear: (repo: string, path: string) => c<{ ok: boolean }>('fs.recovery_clear', { repo, path }),
   },
 };
+
+export const ptyApi = {
+  start: (repo: string, a: { shell?: string; cwd?: string; cols?: number; rows?: number; label?: string }) => c<{ id: string; cols: number; rows: number }>('pty.start', { repo, ...a }),
+  write: (id: string, b64: string) => c<{ ok: boolean }>('pty.write', { id, data_b64: b64 }),
+  resize: (id: string, cols: number, rows: number) => c<{ cols: number; rows: number }>('pty.resize', { id, cols, rows }),
+  poll: (id: string, since: number) => c<{ chunks: { seq: number; data: string }[]; next: number; exited: boolean; exit_code: number | null; dropped: number }>('pty.poll', { id, since }),
+  kill: (id: string) => c<{ ok: boolean }>('pty.kill', { id }),
+  remove: (id: string) => c<{ removed: boolean }>('pty.remove', { id }),
+  list: (repo?: string) => c<{ sessions: { id: string; label: string; shell: string; repo: string | null; cwd: string; exited: boolean; exit_code: number | null; cols: number; rows: number }[] }>('pty.list', repo ? { repo } : {}),
+};

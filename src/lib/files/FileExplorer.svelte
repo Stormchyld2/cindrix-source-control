@@ -10,6 +10,7 @@
   import { ctx, type CtxItem } from '../stores/contextmenu.svelte';
   import { layout } from '../stores/layout.svelte';
   import { tools } from '../stores/tools.svelte';
+  import { terms } from '../stores/terminals.svelte';
   import { runtime } from '../host/runtime';
   import { absolutePath, isInside, joinPath, uniqueCopyName } from './pathops';
   const repo = $derived(app.activeId);
@@ -89,7 +90,7 @@
       { label: 'New Folder…', onclick: () => { sel = e.path; open[e.path] = true; prompt = { mode: 'dir', base: e.path, value: '' }; promptErr = ''; } },
       { divider: true }, ...common, { divider: true },
       { label: 'Find in Folder…', onclick: () => { files.searchScope = e.path + '/**'; layout.data.explorer.visible = true; layout.data.explorer.tab = 'search'; layout.touch(); } },
-      { label: 'Open Terminal Here', onclick: async () => { layout.data.tools.terminal.mode = layout.data.tools.terminal.mode === 'hidden' ? 'docked' : layout.data.tools.terminal.mode; tools.trayActive = 'terminal'; layout.touch(); await tools.openTerminal(true, e.path); } },
+      { label: 'Open Terminal Here', onclick: async () => { layout.data.tools.terminal.mode = layout.data.tools.terminal.mode === 'hidden' ? 'docked' : layout.data.tools.terminal.mode; tools.trayActive = 'terminal'; layout.touch(); await terms.start({ cwd: e.path, label: e.name }); } },
       { divider: true }, ...paths,
     ], 'Folder actions');
     else ctx.open(ev, [
