@@ -2,6 +2,7 @@ import { mount } from 'svelte';
 import './lib/styles/tokens.css';
 import './lib/styles/base.css';
 import App from './App.svelte';
+import PanelWindow from './PanelWindow.svelte';
 import { setRuntime } from './lib/host/runtime';
 import { createHttpRuntime } from './lib/host/http';
 
@@ -16,6 +17,8 @@ async function start() {
     document.body.innerHTML = '<p style="padding:24px;font:16px sans-serif;color:#ddd">Cindrix Source Control must run inside its desktop shell (or with ?bridge=… for development).</p>';
     return;
   }
-  mount(App, { target: document.getElementById('app')! });
+  const panel = q.get('panel');
+  if (panel && ['terminal', 'output', 'problems'].includes(panel)) mount(PanelWindow, { target: document.getElementById('app')!, props: { panel, repo: q.get('repo') ?? '' } });
+  else mount(App, { target: document.getElementById('app')! });
 }
 void start();

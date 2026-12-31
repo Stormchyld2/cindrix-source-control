@@ -25,6 +25,8 @@ export interface HostAdapter {
   confirmProjectSwitch(targetName: string): Promise<boolean>;
   /** Custom window chrome (standalone only). Absent when the host draws its own frame. */
   window?: { minimize(): Promise<void>; toggleMaximize(): Promise<void>; close(): Promise<void>; startDrag(): Promise<void> };
+  /** Open a tool panel in its own native window (standalone shell only; absent in the dev bridge). */
+  openPanel?(panel: string, repo: string): Promise<void>;
   /** Optional native notification hook; UI always shows in-app toasts too. */
   notify?(title: string, body: string): void;
 }

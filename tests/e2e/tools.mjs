@@ -62,6 +62,15 @@ await step('Problems explains that no language server is running when there is n
   await page.getByRole('button', { name: 'Hide Terminal' }).click(); await strip.getByRole('button', { name: 'Problems panel' }).click();
   assert.match(await page.locator('section.tray').innerText(), /language server/);
 });
+await step('a detached panel window adopts the same running terminal session and can type into it', async () => {
+  const repoId = (await s.call('mapping.list', {})).mappings.find((m) => m.local_path && m.local_path.endsWith(N)).id;
+  const w2 = await page.context().newPage(); await w2.goto(s.url + '&panel=terminal&repo=' + repoId);
+  await w2.locator('[data-panel-window] [data-terminal] .xterm-helper-textarea').first().waitFor({ timeout: 20000 });
+  await w2.waitForFunction(() => /marker-42/.test((document.querySelector('[data-panel-window] .xterm-rows')?.textContent ?? '').replace(/\u00a0/g, ' ')), null, { timeout: 15000 });
+  const before = (await ptys()).length;
+  await w2.locator('[data-panel-window] .xterm-helper-textarea').first().focus(); await w2.keyboard.type('echo from-detached-window'); await w2.keyboard.press('Enter');
+  await w2.waitForFunction(() => /from-detached-window\n?/.test((document.querySelector('[data-panel-window] .xterm-rows')?.textContent ?? '').replace(/\u00a0/g, ' ')), null, { timeout: 15000 }); assert.equal((await ptys()).length, before, 'no new session was created by the second window'); await w2.close();
+});
 await step('quitting the page does not leave the session without an owner: Stop ends the shell', async () => {
   await strip.getByRole('button', { name: 'Terminal panel' }).click(); await page.getByRole('button', { name: 'Stop session' }).click();
   await page.waitForTimeout(1500);

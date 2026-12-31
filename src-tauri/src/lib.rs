@@ -65,6 +65,52 @@ fn sc_reveal(app: tauri::AppHandle, path: String) -> Result<(), String> {
     tauri_plugin_opener::OpenerExt::opener(&app).open_path(path, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Saved outer position/size of each native panel window, so a panel reopens where it was left (e.g. on a second monitor).
+fn panel_state_path(app: &tauri::AppHandle) -> Option<PathBuf> { use tauri::Manager; app.try_state::<AppState>().map(|_| data_dir().ok()).flatten().map(|d| d.join("panel-windows.json")) }
+
+fn load_panel_state(app: &tauri::AppHandle, panel: &str) -> Option<(i32, i32, u32, u32)> {
+    let v: Value = serde_json::from_slice(&std::fs::read(panel_state_path(app)?).ok()?).ok()?;
+    let e = v.get(panel)?; Some((e.get("x")?.as_i64()? as i32, e.get("y")?.as_i64()? as i32, e.get("w")?.as_u64()? as u32, e.get("h")?.as_u64()? as u32))
+}
+
+fn save_panel_state(app: &tauri::AppHandle, panel: &str, win: &tauri::WebviewWindow) {
+    let (Some(path), Ok(pos), Ok(size)) = (panel_state_path(app), win.outer_position(), win.inner_size()) else { return };
+    if pos.x < -30000 || pos.y < -30000 { return; } // minimised windows report sentinel positions: never persist them
+    let mut v: Value = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| serde_json::json!({}));
+    v[panel] = serde_json::json!({ "x": pos.x, "y": pos.y, "w": size.width, "h": size.height });
+    if let Ok(b) = serde_json::to_vec_pretty(&v) { let tmp = path.with_extension("tmp"); if std::fs::write(&tmp, b).is_ok() { let _ = std::fs::rename(&tmp, &path); } }
+}
+
+/// True when the saved rectangle still intersects a connected monitor (a disconnected second monitor must not strand a window off screen).
+fn on_a_monitor(app: &tauri::AppHandle, x: i32, y: i32, w: u32, h: u32) -> bool {
+    let Ok(mons) = app.available_monitors() else { return false };
+    mons.iter().any(|m| { let p = m.position(); let s = m.size(); let (mx, my, mw, mh) = (p.x, p.y, s.width as i32, s.height as i32);
+        x + 80 < mx + mw && x + w as i32 - 80 > mx && y >= my - 10 && y + 40 < my + mh && (h > 0) })
+}
+
+/// Open (or focus) a tool panel in its own native window. The window shares the one running service, so terminals, tasks and output
+/// are the same sessions the main window shows. Only the three known panels can be opened.
+#[tauri::command]
+async fn sc_open_panel(app: tauri::AppHandle, panel: String, repo: String) -> Result<(), String> {
+    use tauri::Manager;
+    if !["terminal", "output", "problems"].contains(&panel.as_str()) { return Err("Unknown panel.".into()); }
+    let label = format!("panel-{panel}");
+    if let Some(w) = app.get_webview_window(&label) { let _ = w.unminimize(); return w.set_focus().map_err(|e| e.to_string()); }
+    let q = format!("index.html?panel={panel}&repo={}", repo.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect::<String>());
+    let title = match panel.as_str() { "terminal" => "Terminal", "output" => "Output", _ => "Problems" };
+    let mut b = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(q.into())).title(format!("{title} - Cindrix Source Control")).inner_size(820.0, 460.0).min_inner_size(360.0, 200.0).decorations(true).resizable(true);
+    let mut placed = false;
+    if let Some((x, y, w, h)) = load_panel_state(&app, &panel) { if on_a_monitor(&app, x, y, w, h) { b = b.inner_size(w as f64, h as f64).position(x as f64, y as f64); placed = true; } }
+    if !placed { b = b.center(); }
+    let win = b.build().map_err(|e| e.to_string())?;
+    let (a2, p2, w2) = (app.clone(), panel.clone(), win.clone());
+    win.on_window_event(move |ev| { if matches!(ev, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) | tauri::WindowEvent::CloseRequested { .. }) { save_panel_state(&a2, &p2, &w2); } });
+    Ok(())
+}
+
+#[tauri::command]
+fn sc_panel_open(app: tauri::AppHandle, panel: String) -> bool { use tauri::Manager; app.get_webview_window(&format!("panel-{panel}")).is_some() }
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -86,7 +132,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![sc_call, sc_cancel, sc_open_url, sc_reveal])
+        .invoke_handler(tauri::generate_handler![sc_call, sc_cancel, sc_open_url, sc_reveal, sc_open_panel, sc_panel_open])
         .build(tauri::generate_context!())
         .expect("error while building Cindrix Source Control")
         .run(|app, event| {

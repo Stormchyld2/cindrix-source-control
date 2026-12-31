@@ -26,6 +26,7 @@ export function createTauriRuntime(): Runtime {
     openUrl: (url) => invoke('sc_open_url', { url }),
     reveal: (path) => invoke('sc_reveal', { path }),
     confirmProjectSwitch: async () => true,
+    openPanel: (panel, repo) => invoke('sc_open_panel', { panel, repo }),
     window: { minimize: () => w.minimize(), toggleMaximize: () => w.toggleMaximize(), close: () => w.close(), startDrag: () => w.startDragging() },
   };
   return { bridge, host };

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Terminal, ScrollText, CircleAlert, PanelBottom, AppWindow, Minimize2, X } from '@lucide/svelte';
+  import { Terminal, ScrollText, CircleAlert, PanelBottom, AppWindow, Minimize2, X, ExternalLink } from '@lucide/svelte';
   import { layout, clampFloat, type ToolId } from '../stores/layout.svelte';
   import { tools } from '../stores/tools.svelte';
   import TerminalPanel from './TerminalPanel.svelte';
@@ -13,6 +13,9 @@
   const floating = $derived(IDS.filter((i) => T[i].mode === 'floating'));
   const activeDocked = $derived(docked.includes(tools.trayActive) ? tools.trayActive : docked[0]);
   const set = (id: ToolId, mode: 'hidden' | 'docked' | 'floating') => { T[id].mode = mode; if (mode === 'floating') T[id].float = clampFloat(T[id].float, window.innerWidth, window.innerHeight); if (mode === 'docked') tools.trayActive = id; layout.touch(); };
+  import { app } from '../stores/app.svelte'; import { runtime } from '../host/runtime';
+  const canPop = typeof window !== 'undefined' && !!runtime().host.openPanel;
+  async function popOut(id: ToolId) { if (!app.activeId) return; try { await runtime().host.openPanel!(id, app.activeId); T[id].mode = 'hidden'; layout.touch(); } catch (e) { app.fail(e); } }
   const toggle = (id: ToolId) => set(id, T[id].mode === 'hidden' ? 'docked' : 'hidden');
   const badge = (id: ToolId) => (id === 'problems' ? tools.problems.filter((p) => p.severity === 'error').length : id === 'output' ? tools.runningCount : 0);
   onMount(() => { const f = () => { for (const i of IDS) T[i].float = clampFloat(T[i].float, window.innerWidth, window.innerHeight); }; window.addEventListener('resize', f); void tools.init(); return () => window.removeEventListener('resize', f); });
@@ -30,6 +33,7 @@
 {#snippet controls(id: ToolId)}
   {#if T[id].mode === 'docked'}<button aria-label="Float {META[id].label}" title="Pop out into a floating window" onclick={() => set(id, 'floating')}><AppWindow size={15} /></button>
   {:else}<button aria-label="Dock {META[id].label}" title="Dock in the bottom panel" onclick={() => set(id, 'docked')}><PanelBottom size={15} /></button>{/if}
+  {#if canPop}<button aria-label="Open {META[id].label} in its own window" title="Open in a separate native window (can be moved to another monitor)" onclick={() => popOut(id)}><ExternalLink size={15} /></button>{/if}
   <button aria-label="Hide {META[id].label}" title="Hide (processes keep running)" onclick={() => set(id, 'hidden')}><X size={15} /></button>
 {/snippet}
 
