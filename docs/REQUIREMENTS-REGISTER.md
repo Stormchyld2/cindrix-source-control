@@ -30,6 +30,61 @@ Status words: **Done** = implemented and covered by automated tests that passed.
 | §15 Verification | See [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md) | | |
 | §17 Final delivery | In the final report | | |
 
+
+## Remediation directive (2026-12-31): Owner Acceptance Remediation and Approved Functionality Completion
+
+Reconciled with the records above; extends rather than replaces them. Findings and statuses: [OWNER-ACCEPTANCE-FINDINGS.md](OWNER-ACCEPTANCE-FINDINGS.md) (R2-01 to R2-13). Evidence: [ACCEPTANCE-MATRIX.md](ACCEPTANCE-MATRIX.md). Omission from this table is not cancellation: every earlier package above stays in force.
+
+| Directive § | Status | What exists | What does not / limit |
+|---|---|---|---|
+| §4 Repository identity and mapping | Done, needs owner check | Identity from the live remote URL; multiple workspaces per remote; one rule for every screen; stored mappings reconciled and persisted; per-row Open on GitHub; clone dialog lists all repositories with "On this computer ×N" | Real renamed-folder clone on the owner's machine |
+| §5 Branches | Done (test double), needs owner check | Rename Branch button + context menu; prune + `ls-remote` verification on fetch; neutral unchanged name; separate local/GitHub outcomes with retry | Live GitHub rename not exercised |
+| §6 Layout | Done, needs owner check | Dock row below a scrollable page region; IDE pages only; `#080E16` | Native DPI/second-monitor behaviour |
+| §7 IDE context menus | Done | Explorer (file/folder/background), editor, tab, terminal, Problems | Language-server dependent items (Quick Fix, rename symbol) are shown disabled with the reason |
+| §8 Dependency analysis | Done | Cargo workspace aware graph, lockfile resolution, npm/pnpm/yarn, expandable tree | Cargo features resolution and `cargo tree`-exact duplicate analysis are not attempted (documented in the UI as "from lockfile") |
+| §9 Toolchain provisioning | Done on Linux incl. real isolated Rust install; Windows installs plan-tested | Detection beyond PATH, states, requirements, confirmation dialog, verified downloads, PATH refresh, guided order, locked project installs, post-install verification | winget/MSVC/WebView2/Node/Git installers are not executed in CI (they change the machine). Runner-preinstalled toolchains are **not** clean-machine proof |
+| §10 Code Testing | Done | Preserved; prerequisite banner linking to Environment | — |
+| §11.1 Terminal | Done on Linux; Windows ConPTY pending native run | portable-pty + xterm.js, sessions, split, find, context menu | — |
+| §11.2 Native panels | Built; native behaviour needs owner check | Tauri secondary windows sharing the service; bounds remembered; off-screen recovery | Automated native multi-monitor testing is impossible on a hosted runner |
+| §11.3 Remote browsing | Done (mock GitHub) | Files > GitHub, read-only | Real private repository |
+| §11.4 Editor configuration | Done | Settings > Editor | Fonts are not bundled; availability is probed |
+| §11.5 Language/plugin architecture | Done (declarative) | [LANGUAGE-AND-EXTENSION-ARCHITECTURE.md](LANGUAGE-AND-EXTENSION-ARCHITECTURE.md) | No code extensions, no LSP, no marketplace, by design |
+| §12 Other findings | Re-verified, no regression | Full Rust and end-to-end suites re-run | Anything needing the owner's GitHub account |
+| §13 Verification | See matrix | | |
+| §14 Documentation | Done | README guide for every new control; this register; matrix; findings; donor assessment; architecture | — |
+
+### Development log (remediation round)
+
+| Commit | Change |
+|---|---|
+| bb3360f | Repository identity from live remote URL; reconcile stale mappings; multi-workspace clone list |
+| 11ef3b6 | Fetch prunes and verifies; branch rename UX; ContextMenu component |
+| 97fc891 | Layout: dock row, IDE-only, `#080E16` |
+| e3c0f96 | IDE context menus; `fs.copy` |
+| 090e1b3, f8f9252 | Dependency graph and expandable tree |
+| 3fb73b3 | Toolchain provisioning |
+| 36aac52 | Code Testing prerequisite banner |
+| f2cae66 | Interactive terminal (PTY + xterm.js) |
+| d3b1a10 | Native detached panel windows |
+| 6435138 | Read-only remote repository browsing |
+| 59aa34d | Editor configuration |
+| f1b4105 | Declarative editor extensions |
+
+### Consequential mistake in this round (AMF seven-question analysis)
+
+**Failure id (local, not in the AMF register):** R2-AMF-01 — installer test ran against the real toolchain folders.
+
+1. **What did I do?** While writing the first "real Rust install" test I passed the sandbox environment (`CARGO_HOME`, `RUSTUP_HOME`) to `proc.start` as an array of pairs. The service reads that argument as an object, so the variables were silently ignored and `rustup-init` ran against the container's real `~/.rustup` and `~/.cargo`. The installer printed "existing rustup settings" and updated components before I noticed.
+2. **Why?** Observable: the plan builder emitted the array form and the test did not check that isolation had taken effect before running an installer. Inferred (not established): I trusted the shape of the data I had just written instead of the shape the consumer accepts.
+3. **Assumption/tendency:** that an unvalidated argument "obviously" has the shape I intended; and that a test named "isolated" is isolated.
+4. **Previously identified?** Unknown. The AMF correction register copy available to me (BCR-0001 to BCR-0004) has no record on environment isolation; BCR-0003 (incomplete work reported complete) is related in spirit because the first pass looked finished. Recurrence history is therefore unknown, not "first occurrence".
+5. **Principle:** before executing anything that modifies a machine, prove the isolation boundary holds; do not infer it.
+6. **Preventive action (done):** the plan emits `env` as an object; the test asserts that `CARGO_HOME` and `RUSTUP_HOME` start with the sandbox path **before** any installer runs; the service still ignores a non-object `env` (open improvement: reject it in `proc.start`).
+7. **Verification:** the isolation guard is part of `crates/cindrix-core/tests/toolchain.rs`; the test passed after the fix (9 s) with the sandbox paths. Consequence of the original mistake: confined to the ephemeral development container (rustc and cargo still worked; some components were refreshed); no owner machine, repository or credential was touched. Effectiveness of the correction is **unverified** beyond this one test.
+
+### AMF revision used for this round
+Same copy as above (coordinator-provided `/mnt/project-files/amf/`, repository main branch at an unrecorded commit; hashes in the evidence table above). The AMF repository itself is outside this session's GitHub scope, so the exact revision could not be established and equality with the repository's current main is **unverified**. This limitation is disclosed here and in the final report.
+
 ## Standing constraints (unchanged)
 
 No SQL/SQLite anywhere (lockfiles checked); no automatic remote publication; destructive operations need confirmation; no plaintext secrets in logs, settings or process arguments; credentials never requested through chat; no other repository modified; repository visibility not changed by development; PR #1 stays an unmerged draft; no production release; no Electron; no embedded AI; no mandatory cloud beyond GitHub.

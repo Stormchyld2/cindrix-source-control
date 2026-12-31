@@ -42,10 +42,10 @@ fn a_broken_manifest_is_reported_not_fatal() {
     let r = t.c("env.scan", json!({})).unwrap(); assert!(r["projects"][0]["node"]["error"].as_str().unwrap().contains("package.json"));
 }
 #[test]
-fn check_tools_reports_git_and_missing_tools_with_a_fix() {
+fn toolchain_report_detects_git_and_lists_project_tools() {
     let t = t(); fs::write(t.root.join("Cargo.toml"), "[package]\nname=\"x\"\n").unwrap();
-    let r = t.c("env.check_tools", json!({})).unwrap(); let tools = r["tools"].as_array().unwrap();
-    let git = tools.iter().find(|x| x["id"] == "git").unwrap(); assert_eq!(git["found"], json!(true), "{git:?}"); assert!(git["version"].as_str().unwrap().contains("git version"));
+    let r = t.c("env.toolchain", json!({})).unwrap(); let tools = r["tools"].as_array().unwrap();
+    let git = tools.iter().find(|x| x["id"] == "git").unwrap(); assert_eq!(git["state"], json!("ok"), "{git:?}"); assert!(git["version"].as_str().unwrap().len() > 0);
     assert!(tools.iter().any(|x| x["id"] == "cargo"));
 }
 #[test]

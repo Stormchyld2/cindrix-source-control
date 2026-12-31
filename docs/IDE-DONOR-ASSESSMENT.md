@@ -31,7 +31,7 @@ Status: assessment recorded 2026-12-29 (directive §6). Versions are the npm `la
 
 What was built differs from the plan above in these recorded ways:
 
-- **Terminal:** adopted a native Rust process service (std::process with piped I/O, `hide_console`, process-tree kill) instead of `portable-pty` + xterm.js. The Terminal is line based. xterm.js/ConPTY remains the planned upgrade for full-screen programs; it needs a licence/dependency review of `portable-pty` before adoption.
+- **Terminal:** the shared process service (std::process, piped I/O, `hide_console`, process-tree kill) still runs tasks, Code Testing and Environment commands. **Update 2026-12-31:** the interactive Terminal now uses `portable-pty` (MIT; ConPTY on Windows) with xterm.js (MIT) after the licence/dependency review recorded in [LANGUAGE-AND-EXTENSION-ARCHITECTURE.md](LANGUAGE-AND-EXTENSION-ARCHITECTURE.md) section 4 (no SQL dependency, no network access). The earlier decision is kept here for the record.
 - **Docking:** implemented the purpose-built layout store described in decision 5: a docked tray, in-app floating windows clamped to the visible area, and persisted JSON. Native Tauri secondary windows were **not** built, so multi-monitor placement is not available and amendment item 12 is not met.
 - **Highlighting:** Monaco's built-in Monarch languages only (no TextMate/shiki). Svelte is highlighted as HTML and labelled as such in the status bar.
 - **Markdown:** markdown-it 15 + markdown-it-task-lists + markdown-it-anchor + DOMPurify 3, as planned. No remote fetching.
