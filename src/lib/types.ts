@@ -93,3 +93,15 @@ export interface EnvProject {
 export interface EnvTool { id: string; label: string; found: boolean; version: string; needed_for: string; how_to_fix: string }
 export interface TaskDef { id: string; name: string; program?: string; args?: string[]; command?: string; shell?: string; cwd?: string; modifies?: boolean; timeout_secs?: number }
 export interface SeqDef { id: string; name: string; steps: string[]; stop_on_failure: boolean }
+
+export type DepCompat = 'compatible' | 'incompatible' | 'missing' | 'unverified';
+export type DepPresence = 'present' | 'absent' | 'not_installed' | 'not_downloaded' | 'unverified';
+export interface DepNode {
+  name: string; kind?: string; target?: string | null; req?: string | null; source?: string; path?: string | null; optional?: boolean; inherited?: boolean;
+  resolved?: string | null; lock_id?: string | null; installed?: string | null; compat?: DepCompat; detail?: string; presence?: DepPresence; has_children?: boolean;
+  provenance?: { declared?: string; resolved?: string | null; installed?: string };
+}
+export interface DepPackage { name: string; version?: string; dir: string; manifest: string; in_lock?: boolean; lockfile?: string | null; lock_dir?: string | null; importer?: string; notes?: string[]; deps: DepNode[] }
+export interface DepRoot { dir: string; kind: 'workspace' | 'package'; manifest: string; lockfile: string | null; locked_packages?: number | null; packages: DepPackage[]; notes: string[] }
+export interface DepGraph { cargo: { workspaces: DepRoot[]; excluded: { dir: string; workspace: string; note: string }[]; errors: { manifest: string; message: string }[] }; node: { projects: DepPackage[]; errors: { manifest: string; message: string }[] } }
+export interface DepChildren { children: DepNode[]; total?: number; truncated?: boolean; error?: string }

@@ -111,6 +111,8 @@ export const api = {
   },
   env: {
     scan: (repo: string) => c<{ projects: T.EnvProject[] }>('env.scan', { repo }),
+    deps: (repo: string) => c<T.DepGraph>('env.deps', { repo }),
+    depsChildren: (repo: string, kind: 'cargo' | 'node', dir: string, id: string) => c<T.DepChildren>('env.deps_children', { repo, kind, dir, id }),
     checkTools: (repo: string) => c<{ tools: T.EnvTool[] }>('env.check_tools', { repo }),
   },
   tasks: {

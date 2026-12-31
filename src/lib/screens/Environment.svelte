@@ -7,6 +7,7 @@
   import { api } from '../api';
   import type { EnvProject, EnvTool, EnvDep } from '../types';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
+  import DependencyTree from '../components/DependencyTree.svelte';
   let checking = $state(false); let toolList = $state<EnvTool[] | null>(null); let filter = $state(''); let showDev = $state(true);
   let remediate = $state<null | { p: EnvProject; program: string; args: string[]; why: string }>(null);
   onMount(() => { if (!dev.scanned) void dev.scan(); });
@@ -16,7 +17,7 @@
     const v: string[] = [];
     if (p.node?.error) v.push(p.node.error);
     if (p.node && !p.node.error) { if (!p.node.lockfile) v.push('No lockfile: installs are not reproducible. Run an install once and commit the lockfile.'); if (!p.node.node_modules && (p.node.deps?.length ?? 0) > 0) v.push('Dependencies are declared but not installed (no node_modules folder).'); }
-    if (p.rust && !p.rust.lockfile) v.push('Cargo.lock is missing.');
+    // Cargo.lock presence is judged by the dependency tree, which knows about workspaces (members share the root lockfile).
     if (p.python && !p.python.venv && (p.python.deps?.length ?? 0) > 0) v.push('No virtual environment (.venv) was found for the Python dependencies.');
     return v;
   };
@@ -38,18 +39,13 @@
         <span class="grow"></span>{#if (p.node && !p.node.error && !p.node.node_modules && (p.node.deps?.length ?? 0)) || p.rust}<button class="btn small" onclick={() => installFor(p)}><Wrench size={14} /> {p.node ? 'Install dependencies…' : 'Fetch crates…'}</button>{/if}</header>
       <div class="facts">
         {#if p.node && !p.node.error}<span>Package manager: <b>{p.node.package_manager}</b> <span class="muted">({p.node.package_manager_source})</span></span><span>Lockfile: <b>{p.node.lockfile ?? 'none'}</b></span><span>node_modules: <b>{p.node.node_modules ? 'present' : 'absent'}</b></span>{/if}
-        {#if p.rust}<span>Crate: <b>{p.rust.name ?? 'workspace'}</b></span><span>Cargo.lock: <b>{p.rust.lockfile ? `${p.rust.locked_packages} packages` : 'none'}</b></span>{/if}
+        {#if p.rust}<span>Crate: <b>{p.rust.name ?? 'workspace'}</b></span><span>Cargo.lock in this folder: <b>{p.rust.lockfile ? `${p.rust.locked_packages} packages` : 'none (a workspace member uses the root lockfile)'}</b></span>{/if}
         {#if p.python}<span>Files: <b>{p.python.files?.join(', ')}</b></span><span>Virtual env: <b>{p.python.venv ?? 'none'}</b></span>{/if}
       </div>
       {#each issues(p) as i}<div class="banner warn small"><TriangleAlert size={16} /> {i}</div>{/each}
-      {#if rows(p).length || filter}
-        <div class="row"><input class="field small" placeholder="Filter dependencies" aria-label="Filter dependencies" bind:value={filter} /><label class="muted"><input type="checkbox" bind:checked={showDev} /> Show dev dependencies</label></div>
-        <table class="t" aria-label="Dependencies of {p.dir || 'the repository'}"><thead><tr><th>Package</th><th>Declared</th><th>Locked</th><th>Installed</th><th>State</th></tr></thead><tbody>
-          {#each rows(p) as d (d.name + d.dev)}<tr><td>{d.name}{#if d.dev}<span class="muted"> (dev)</span>{/if}</td><td>{d.range}</td><td>{d.locked ?? '—'}</td><td>{d.installed ?? '—'}</td><td class={depState(d, p).replace(/ /g, '-')}>{depState(d, p)}</td></tr>{/each}
-        </tbody></table><div class="muted small">Direct dependencies only. Declared comes from the manifest, Locked from the lockfile, Installed from the folder on disk.</div>
-      {/if}
     </section>
   {/each}
+  <DependencyTree />
   {#if toolList}
     <section class="card pad"><h3>Tools on this computer</h3>
       <table class="t" aria-label="Tools"><thead><tr><th></th><th>Tool</th><th>Version</th><th>Needed for</th><th>If missing</th></tr></thead><tbody>

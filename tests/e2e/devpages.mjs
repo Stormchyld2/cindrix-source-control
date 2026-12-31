@@ -16,8 +16,15 @@ const procs = async () => (await s.call('proc.list', {})).processes;
 await page.dblclick(`.repo:has-text("${N}")`); await page.waitForTimeout(1000);
 
 await step('Environment reads the manifest, warns honestly, and starts nothing', async () => {
-  await go('Environment'); await page.waitForSelector('text=Package manager'); const t = await page.locator('.env').innerText();
+  await go('Environment'); await page.waitForSelector('text=Package manager'); await page.locator('[aria-label="Dependency tree"]').getByText('left-pad').first().waitFor(); const t = await page.locator('.env').innerText();
   assert.match(t, /Node\.js/); assert.match(t, /npm/); assert.match(t, /No lockfile/); assert.match(t, /declared but not installed/); assert.match(t, /left-pad/); assert.equal((await procs()).length, 0);
+});
+await step('dependency tree shows declared / resolved provenance, filters, and never calls an unlocked package "missing" without a lockfile', async () => {
+  const tree = page.locator('[aria-label="Dependency tree"]'); await tree.getByText('left-pad').first().waitFor();
+  const row = tree.locator('[role="treeitem"]', { hasText: 'left-pad' }); assert.match(await row.innerText(), /1\.3\.0/); assert.match(await row.innerText(), /unverified/); assert.match(await row.innerText(), /not installed/);
+  await tree.getByLabel('Search dependencies').fill('zzz-none'); await page.waitForTimeout(200); assert.equal(await tree.locator('[role="treeitem"]').count(), 0);
+  await tree.getByLabel('Search dependencies').fill('left'); await page.waitForTimeout(200); assert.equal(await tree.locator('[role="treeitem"]').count(), 1); await tree.getByLabel('Search dependencies').fill('');
+  assert.equal((await procs()).length, 0);
 });
 await step('Check tools runs read-only version checks on request', async () => {
   await page.getByRole('button', { name: 'Check tools' }).click(); await page.waitForSelector('table[aria-label="Tools"]');
