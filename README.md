@@ -20,6 +20,7 @@ You do not need to know Git commands or programming to use this guide. Follow th
 - [15. Terminal, Output and Problems](#15-terminal-output-and-problems)
 - [16. Check the project's environment](#16-check-the-projects-environment)
 - [17. Run checks, tests and builds](#17-run-checks-tests-and-builds)
+- [17a. Settings > Editor](#17a-settings--editor)
 - [18. Everyday workflow](#18-everyday-workflow)
 - [19. Troubleshooting](#19-troubleshooting)
 - [20. Other features and project documentation](#20-other-features-and-project-documentation)
@@ -125,6 +126,10 @@ Clone downloads files and history; it does not publish anything. You can now ope
 ### Open an existing local repository
 
 Use **Repositories > Open Local** (or the existing-local-folder mapping control for the selected remote). Browse to the actual repository folder, not its parent and not the .git subfolder. Confirm the mapping, verify the remote identity and check the active branch. Do not clone again merely because a mapping was lost. If the existing remote differs from the selected GitHub repository, stop and investigate rather than replacing it blindly.
+
+### How the app knows which GitHub repository a folder belongs to
+
+A workspace belongs to the GitHub repository named by its **origin** remote, never by the name of its folder. You can clone `my-repo` into a folder called `my-repo-test`, or clone the same repository twice into two folders: the app shows both as workspaces of the same GitHub repository. **Repositories** shows "On this computer ×2" in that case, and the clone window marks repositories you already have. **Open on GitHub** always opens the repository of the row you used. If you change a remote outside the app, the stored link is corrected the next time the list refreshes. The app never deletes or re-clones your folders to do this.
 
 ### Switch repositories
 
@@ -311,6 +316,16 @@ A new branch initially shares the starting commit. It is local until explicitly 
 
 If Switch To is disabled because the selected branch is already active, no switch is necessary. If uncommitted changes block switching, preserve them first. Do not discard work simply to change branches.
 
+### Rename a branch
+
+*What it does:* changes a branch's name on your computer and, only if you choose, on GitHub. *When:* the name is wrong or the plan changed. *Where:* **Branches > Rename Branch…**, or right-click a branch in the list. *Changes:* the local branch name, its upstream setting and (optional) the branch on GitHub; commits are never touched.
+
+1. Select the branch and press **Rename Branch…**. Type the new name. If it is unchanged, the dialog says there is nothing to do.
+2. The dialog lists two separate lines, **On this computer** and **On GitHub**, each saying exactly what will happen. Renaming the default branch on GitHub shows an extra warning; the GitHub step needs you to type the branch name.
+3. Confirm. The two parts succeed or fail independently. If the local rename worked and GitHub refused (permissions, protection rules, offline), the dialog keeps the finished part, explains the reason and offers **Retry on GitHub**. Nothing is rolled back behind your back.
+
+**Fetch and renamed branches.** After a branch is renamed on GitHub, **Fetch** removes the old remote-tracking name and then asks GitHub for its real branch list. The message says what was removed and warns if anything is still out of step; it never reports plain success while a stale name remains. Your local branches and commits are kept.
+
 ### Local versus remote branches
 
 Local Branches shows branches on your computer. Remote Branches shows known remote tracking branches; Fetch refreshes this information. To work on a remote-only branch, use the available checkout/local tracking operation and verify the resulting local branch and upstream. Do not confuse selecting a remote branch with checking it out.
@@ -413,13 +428,19 @@ Open **Files** in the navigation strip. The left side has two tabs. **Files** is
 
 **Layouts.** The icon at the right of the Files toolbar opens **Layouts**: **Reset to default**, **Save current layout as…** and your saved layouts. The app remembers explorer width, splits, preview mode, open tabs per repository and where each panel sits, and never restores a panel off-screen if your monitors have changed.
 
+**Right-click menus.** Right-click almost anything in Files for its actions. *Explorer file or folder:* New File/Folder, Rename (F2), Delete (recoverable), Cut/Copy/Paste, Duplicate (never overwrites: it adds "copy" to the name), Open to the Side, Find in Folder, Open Terminal Here, Reveal in File Explorer, Copy Path, Copy Relative Path, File History, Stage/Unstage/Show in Changes. *Empty explorer space:* New File, New Folder, Paste, Refresh, Open Terminal. *Editor text:* Cut, Copy, Paste, Undo, Redo, Select All, Find, Replace, Format Selection, Go to Definition where the language supports it, Copy File Path, Command Palette. *Editor tab:* Close, Close Others, Close to the Right, Close All (asks once if there are unsaved edits), Save, Split, Copy Path, Reveal, File History. *Problems:* Go to, Copy Message, Copy Location; Quick Fix is greyed out with the reason because no language server is running. *Terminal:* Copy, Paste, Select All, Find, Clear, New/Split/Stop/Close.
+
+**GitHub tab (browse without cloning).** *What:* a read-only view of the repository on GitHub. *When:* you want to read a file or check another branch that is not on this computer. *Changes:* nothing, on GitHub or on your disk; the app only reads. Open the **GitHub** tab beside Files and Search, choose a branch, click folders to go in and a file to read it. The banner says "read-only · not on this computer". Files over 1 MB and binary files are not shown (use **Open on GitHub**). It needs GitHub connected and a workspace with a GitHub remote; otherwise it explains what is missing. Editing always happens in your local copy under the Files tab.
+
+**Editor settings.** See "Settings > Editor" below.
+
 ## 14. Release and repository management
 
 **Create a repository.** In **Repositories**, use the create control. The one window offers: local only (creates a folder with Git, an optional README, .gitignore and licence on the branch name you choose), GitHub only, both together (create locally, create on GitHub and connect them), or from a GitHub template. New GitHub repositories default to Private. The app checks afterwards that the result is what you asked for (for example the visibility) and tells you if not. Nothing is published unless you chose a GitHub option.
 
 **Change visibility.** In the repository's menu choose **Change visibility…**. You must confirm, the app reads the setting back from GitHub to prove it changed, and it explains in plain words if GitHub refuses (for example missing permission or an organisation policy).
 
-**Rename a branch.** In **Branches**, the rename action checks for name clashes and invalid names, warns if it is the default branch, and renames locally. Renaming on GitHub is a separate, typed-confirmation step so you never rename the online branch by accident.
+**Rename a branch.** See "Rename a branch" in section 10: a visible button and right-click menu, a clear local-versus-GitHub explanation, independent outcomes and a typed confirmation for the GitHub part.
 
 **Tags and releases.** In **Releases** the tag table shows, for every tag, whether it exists locally, on the remote or both, and whether they agree. You can fetch one tag, view its details, delete it locally, or delete it on the remote after typing its name to confirm. When creating a release choose the target from live remote branches, an existing tag, or a specific commit (the app verifies the commit and warns if it is not on the remote). "Latest" is unchecked and explained for drafts and pre-releases. Editing a release only enables **Save** after you change something.
 
@@ -427,9 +448,9 @@ Open **Files** in the navigation strip. The left side has two tabs. **Files** is
 
 ## 15. Terminal, Output and Problems
 
-The bottom bar has **Terminal**, **Output** and **Problems** buttons. Each can be shown **docked** at the bottom (drag its top edge to resize), as a **floating window** you can move and resize (use the window icon in the panel's title bar), or hidden. The same icon docks it again. Hiding or moving a panel never stops what is running in it. Where each panel sits is remembered.
+The bottom bar appears on the **Files**, **Environment** and **Code Testing** pages only; it is its own strip under the page, so it never covers what you are working on, and the page above shrinks and scrolls when you open it. Tasks and terminals keep running when you move to another page. It has **Terminal**, **Output** and **Problems** buttons. Each can be shown **docked** at the bottom (drag its top edge to resize), as a **floating window** you can move and resize (use the window icon in the panel's title bar), **in its own native window** (the arrow-out icon: a real window you can drag to another monitor; it shows the same sessions, remembers where you left it and returns to your main screen if that monitor is unplugged), or hidden. The same icon docks it again. Hiding or moving a panel never stops what is running in it. Where each panel sits is remembered.
 
-- **Terminal** starts a shell in the repository folder when you press Enter on a command or **Start session**. Choose PowerShell, Command Prompt or Git Bash before starting. It is a line-based terminal: you type a command and see its output. Programs that take over the screen (editors, pagers, interactive installers) are not supported yet. **Stop** ends the shell and anything it started. Up and down arrows recall earlier commands. Nothing runs when you open a repository or open this panel.
+- **Terminal** is a real terminal (a pseudo-console, ConPTY on Windows) drawn by xterm.js, so editors, pagers, `read` prompts, colours and Ctrl+C work like in any terminal. *Nothing starts until you press **Start terminal*** (or choose Open Terminal Here in the explorer). Choose PowerShell, Command Prompt or Git Bash, then **New** for more sessions (tabs), **Split** to see two side by side, **Find** to search the output, **Stop** to end a session and everything it started, and right-click for Copy, Paste, Select All, Clear and more. Ctrl+C copies when text is selected and interrupts otherwise. Closing the panel or moving it to another window does not end a session. *Permissions:* the shell runs with your own Windows permissions, exactly like a terminal you open yourself; the app does not elevate it.
 - **Output** shows the results of tasks you ran from Code Testing or Environment: the command, its output, how long it took and its exit code, with **Cancel**.
 - **Problems** lists errors and warnings it can read from task output (TypeScript, svelte-check, Rust, ESLint and similar formats). Click one to open the file. There is no background language server, so an empty list only means the tasks you ran reported nothing.
 
@@ -439,15 +460,27 @@ Output is cleaned of colour codes, and anything that looks like a token, passwor
 
 Open **Environment**. It reads package.json, Cargo.toml, requirements.txt and pyproject.toml (up to three folders deep) and shows, for each project: the language, the package manager and how it was decided, the lockfile, whether packages are installed, and a table of direct dependencies with the version declared, the version locked and the version installed. Warnings explain problems such as a missing lockfile or packages that are declared but not installed. Opening this page runs nothing.
 
-**Check tools** runs short version checks (for example `node --version`) and reports what is found and how to fix what is missing. **Install dependencies…** (or **Fetch crates…**) never runs by itself: it shows the exact command, the folder and what it will change, and only runs if you confirm. Its output appears in the Output panel and can be cancelled.
+**Dependencies** are shown as an expandable tree. Rust workspaces are understood (members, shared workspace dependencies, build/dev/optional, target-specific) and each version comes from the lockfile entry that member actually uses, so two crates can correctly show two different versions of the same library. Expand a package to load what it depends on; use search, the production/dev/build filters and **only problems**; links open the manifest or lockfile.
+
+**Toolchain.** The readiness banner and table list every tool this project needs (Git, Node, a package manager, Rust, MSVC build tools, WebView2, Python …) with one of these states: *ready*, *missing*, *installed but not on PATH*, *installed but not configured*, *wrong version*, *outdated*, *version unknown*, *check failed*, or *not required*. The app looks beyond PATH (standard install folders and the Windows registry), so a tool that is installed but invisible to PATH says exactly that. Per tool you can **Install**, **Update**, **Add to PATH**, **Locate…** (point at an existing install), **Verify** and **Rescan**. *Every action that changes your computer opens a confirmation window* showing the tool, the version the project needs, the version proposed, the official source, how it is installed, the exact command, the destination, whether it needs the network or administrator rights, what it will change and whether you must restart. Downloads come only from the official host and are checked against the publisher's SHA-256 before anything runs; nothing is downloaded or installed until you confirm. After an install the app re-checks the tool and tells you whether it worked. **Guided setup** walks missing tools in dependency order. Project dependency installs use locked modes (`npm ci`, `pnpm install --frozen-lockfile`, `yarn install --immutable`, `cargo fetch --locked`) and are blocked, with an explanation, until their prerequisites are ready. If something goes wrong, the Output panel has the full command output; nothing is rolled back automatically, and the confirmation window states what each step changes.
+
+**Check tools** (the older button) is now the toolchain table above. **Install dependencies…** (or **Fetch crates…**) never runs by itself: it shows the exact command, the folder and what it will change, and only runs if you confirm. Its output appears in the Output panel and can be cancelled.
 
 ## 17. Run checks, tests and builds
 
 Open **Code Testing**. Pick a working directory (or all detected projects). **Detected scripts** lists the scripts in package.json, common Cargo commands and Python tests, grouped as validation, testing, build, lint and other. **Run** starts one; the result (Passed, or Failed with the exit code) appears beside it and the output in the Output panel. Nothing runs until you press Run.
 
+If a script cannot start because a program is missing, Code Testing says which prerequisite is not ready and offers **Open Environment**, where the same tool can be installed or located.
+
 **My tasks.** **New task** saves a command you want to repeat: either a program with arguments or a shell command line, a working folder inside the repository, an optional time limit, and a "changes files, ask me first" box (such tasks always show a confirmation with the exact command). Tasks are stored with the application, not in your repository.
 
 **Sequences.** A sequence runs tasks in order, stopping at the first failure if you leave that ticked. **Pre-release validation…** builds an editable sequence from the validation, test and build scripts it found; edit the steps, then **Run sequence**. Each step shows pending, running, passed, failed or skipped, and a summary line at the end.
+
+## 17a. Settings > Editor
+
+Open **Settings > Editor**. Changes apply to open files at once and are saved on this computer. *Font*: choose a common monospace font (the app does not ship fonts; one that is not installed is marked and falls back to the next in the list) or type your own font stack; size 8-40; ligatures. *Indentation*: tab size 1-16 and spaces-or-tabs. *Display*: word wrap, line numbers (on/relative/off), whitespace markers, minimap, coloured brackets, smooth scrolling. *Behaviour*: format on save and on paste (only for languages that have a formatter; others are saved unchanged). *Theme*: Cindrix Dark, Cindrix Light, High Contrast, Classic Dark, plus themes from your extensions. *Keyboard shortcuts*: press **Change** beside a command and press the new keys; a shortcut must include Ctrl or Alt (or be a function key) so typing text never triggers it; a shortcut already used by another command is refused and the message names it; the small arrow resets one shortcut, **Reset all editor settings** resets everything. Values outside the allowed range are corrected when saved.
+
+**Extensions.** An extension is a small folder of settings, not a program: colour themes, file-type associations (for example `.notes` as Markdown) and snippets. **Open extensions folder** shows where to put one; each folder needs a `cindrix-extension.json` that declares a permissive licence (MIT, Apache-2.0, BSD, ISC, MPL-2.0, CC0, Unlicense, 0BSD, Zlib). **Rescan** reloads. An extension with a missing or unsuitable licence, executable entry points or unsupported contents is *not* loaded and the reason is shown. Nothing from an extension is ever run, and nothing is downloaded. The full format and the list of what is unsupported (language servers, marketplace, extension code) is in [docs/LANGUAGE-AND-EXTENSION-ARCHITECTURE.md](docs/LANGUAGE-AND-EXTENSION-ARCHITECTURE.md). Editing support level per language is shown in the editor's status bar.
 
 ## 18. Everyday workflow
 
@@ -489,6 +522,8 @@ For experimental work, create and switch to a separate branch before editing. Me
 When asking for help, provide the operation, repository/branch name if safe, exact error and screenshot with secrets hidden. Never share a token.
 
 ## 20. Other features and project documentation
+
+Round-2 records: [docs/OWNER-ACCEPTANCE-FINDINGS.md](docs/OWNER-ACCEPTANCE-FINDINGS.md) (R2-01 to R2-13), [docs/LANGUAGE-AND-EXTENSION-ARCHITECTURE.md](docs/LANGUAGE-AND-EXTENSION-ARCHITECTURE.md), [docs/ACCEPTANCE-MATRIX.md](docs/ACCEPTANCE-MATRIX.md) and [docs/REQUIREMENTS-REGISTER.md](docs/REQUIREMENTS-REGISTER.md).
 
 **Not built yet (do not expect these):**
 - A full terminal emulator. The Terminal is line based; full-screen programs do not work.

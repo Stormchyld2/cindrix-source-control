@@ -24,8 +24,10 @@ await dlg.locator('.df button.primary').click();
 git(p, 'branch', 'feat'); git(p, 'branch', 'taken'); fs.writeFileSync(path.join(p, 'wip.txt'), 'uncommitted\n');
 await page.click('nav.side [aria-label="Branches"]'); await page.waitForTimeout(1200);
 await page.locator('text=feat').first().click(); await page.waitForTimeout(400);
-await page.locator('button.trig:has(svg.lucide-ellipsis)').last().click();
-await page.getByRole('menuitem', { name: /Rename branch/ }).click();
+// discoverable: a visible button (directive 5), and the row's right-click menu offers the same action
+await page.getByRole('button', { name: /Rename Branch/ }).waitFor();
+await page.locator('text=feat').first().click({ button: 'right' }); await page.getByRole('menuitem', { name: /Rename branch/ }).waitFor(); await page.keyboard.press('Escape');
+await page.getByRole('button', { name: /Rename Branch/ }).click();
 const r = page.getByRole('dialog', { name: /Rename branch feat/ }); await r.waitFor();
 await r.locator('#rnn').fill('taken'); assert.ok(await r.getByRole('button', { name: 'Rename locally' }).isDisabled(), 'collision blocks rename'); assert.ok(await r.locator('text=already exists').isVisible());
 await r.locator('#rnn').fill('bad name'); assert.ok(await r.getByRole('button', { name: 'Rename locally' }).isDisabled());
