@@ -54,5 +54,26 @@ All rows: **WIN** = passed on `windows-latest` in that run (Rust tests, then eac
 | Offline operation | WIN (design + tests) | All editor, Markdown, task and process features use local resources only; Markdown does not fetch remote images; Monaco is bundled (no CDN) |
 | Portable executable and provenance | WIN | Artifact `CindrixSourceControl-portable-2b6a0b9cea2082354a012db4a44c088889ac0b66`; SHA-256 of the exe: **`A1D5E9E6B61E9F2C933A76052469CBF5E550EA948B0A5095E626B0D067012B96`** (also in `PROVENANCE.txt` in the artifact and printed in the job log) |
 
+## Remediation round (directive 2026-12-31): evidence
+
+Code commit **7974e22997fea562b3a552a7553395d4bbe1c20a**; native Windows run: [run 53020854720](https://github.com/Stormchyld2/cindrix-source-control/actions/runs/53020854720) (all steps green). Earlier runs in the round found and fixed two native-only defects: ConPTY waited for a cursor-position reply (run 53008102241, Rust `pty` tests failed; fixed e64447b) and the detached panel window failed on WebView2 with HRESULT 0x8007139F (runs 53012456593, 53015076072, 53018014063; fixed 7974e22 by building the window from the main window configuration). Portable artifact `CindrixSourceControl-portable-7974e22997fea562b3a552a7553395d4bbe1c20a`; exe SHA-256 **`4D380FB27DCA7700F3A86A9560FE50D393DA6ED90C8895D7E8436578C81207DC`**. Packaged launch window inner 1028×779 against 1024×720 available, navigation collapsed.
+
+| Requirement | Status | Evidence / limitation |
+|---|---|---|
+| §4 Identity, multiple workspaces, restart persistence, per-row Open on GitHub | WIN (mock) / OWNER | Rust `repo_mgmt.rs` (6, incl. reconcile after a service restart on the same data folder), vitest `identity.test.ts`. Real renamed-folder clone: owner |
+| §5 Branch rename UX, stale remote-tracking reconciliation | WIN (real Git, mock GitHub) / OWNER | `engine.rs fetch_reconciled…`, `repomgmt.mjs` (visible button + context menu). Live GitHub rename not exercised |
+| §6 Layout, IDE-only dock, `#080E16` | WIN / OWNER (real DPI) | `layout.mjs` (6) native; `resolutions.mjs` native with screenshots |
+| §7 IDE context menus | WIN | `contextmenus.mjs` (9) native; Rust `files.rs` copy/duplicate safety |
+| §8 Dependency tree, Cargo workspace | WIN | `deps` unit tests, `tests/dev.rs`, `devpages.mjs` native |
+| §9 Toolchain detection, plans, confirmation, verified download | WIN / partly plan-only | Rust `toolchain.rs` (5) native; **real isolated Rust install** (download, SHA-256, rustup-init into a sandbox, `rustc --version`) executed natively in the dedicated CI step. winget/MSVC/WebView2/Node/Git installs are **plan-tested only**. `windows-latest` already has toolchains installed, so this is not clean-machine proof |
+| §10 Code Testing preserved + readiness banner | WIN | `devpages.mjs` |
+| §11.1 Interactive terminal | WIN | Rust `pty.rs` (ConPTY with PowerShell and cmd, typed input, resize, kill) native; `tools.mjs` native; **packaged exe**: terminal typed into and answered inside real WebView2 |
+| §11.2 Native detached panel window | WIN (packaged) / OWNER (multi-monitor) | Packaged check opens a second real window (separate WebView2 target) that shows the same session and accepts input, one shell only. Second-monitor placement, remembered position and disconnected-monitor recovery are implemented but cannot be exercised on a hosted runner: owner |
+| §11.3 Remote browsing | WIN (local GitHub-shaped server) / OWNER | `remote.mjs`, Rust `remote_browse.rs`. Real private repository: owner |
+| §11.4 Editor configuration | WIN | `editorcfg.mjs` (6), store test, vitest |
+| §11.5 Declarative extensions | WIN | Rust `extensions.rs`, `editorcfg.mjs`; architecture doc |
+| §12 Earlier findings | WIN, no regression | All earlier e2e scripts and Rust suites re-run locally and natively |
+| No SQL/SQLite after new dependencies | WIN | `Cargo.lock` and `pnpm-lock.yaml` contain no sqlite entries |
+
 ## Known limitations
 Donor-defect regression map: see [DONOR-ASSESSMENT.md](DONOR-ASSESSMENT.md). Placeholder logo; no update check; no Actions test-result panel; no syntax highlighting; frontend unit tests are minimal; UI e2e covers a small number of flows.
