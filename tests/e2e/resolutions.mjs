@@ -27,7 +27,7 @@ for (const [label, w, h] of SIZES) {
   }
   // a floating tool window saved far off screen must come back on screen at this size
   const l = (await s.call('fs.layout_get', {})).layout ?? {}; l.tools = { ...(l.tools ?? {}), output: { mode: 'floating', height: 260, float: { x: 5000, y: 4000, w: 900, h: 500 } } }; await s.call('fs.layout_set', { layout: l });
-  await page.reload(); await page.waitForSelector('.shell'); await page.waitForSelector('section.fw'); const b = await page.locator('section.fw').boundingBox();
+  await page.reload(); await page.waitForSelector('.shell'); await page.waitForTimeout(1500); /* tool panels exist only on IDE pages (directive 6) */ await page.locator('nav.side').getByRole('button', { name: 'Files', exact: true }).click(); await page.waitForSelector('section.fw'); const b = await page.locator('section.fw').boundingBox();
   if (!(b.x >= 0 && b.y >= 0 && b.x + b.width <= w + 1 && b.y + b.height <= h + 1)) problems.push(`floating window off screen: ${JSON.stringify(b)}`);
   l.tools.output = { mode: 'hidden', height: 260, float: { x: 100, y: 100, w: 600, h: 300 } }; await s.call('fs.layout_set', { layout: l });
   console.log(problems.length ? 'FAIL' : 'PASS', label, problems.join('; ')); if (problems.length) failed++; await ctx.close();
