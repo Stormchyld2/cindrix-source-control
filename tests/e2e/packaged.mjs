@@ -75,13 +75,17 @@ await step('packaged app: real ConPTY terminal works in WebView2 and a native de
   console.log('   ConPTY terminal answered in the packaged app');
   // native second window: the pop-out opens a real Tauri window (separate WebView2 target) on the same session
   await pg.getByRole('button', { name: /Open Terminal in its own window/ }).click();
-  let second = null; for (let i = 0; i < 30 && !second; i++) { await sleep(1000); second = b.contexts().flatMap((c) => c.pages()).find((x) => x.url().includes('panel=terminal')) ?? null; if (!second) { try { const r = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json(); const t = r.find((x) => (x.url ?? '').includes('panel=terminal')); if (t) { await b.close(); const b2 = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`); second = b2.contexts().flatMap((c) => c.pages()).find((x) => x.url().includes('panel=terminal')) ?? null; } } catch {} } }
+  // The panel window is a separate WebView2 target; recognise it by what the host injected into it.
+  const findSecond = async (browser) => { for (const pgx of browser.contexts().flatMap((c) => c.pages())) { try { if ((await pgx.evaluate(() => window.__SC_PANEL__?.panel)) === 'terminal') return pgx; } catch {} } return null; };
+  let second = null; let bx = b;
+  for (let i = 0; i < 30 && !second; i++) { await sleep(1000); second = await findSecond(bx); if (!second && i % 3 === 2) { try { const nb = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`); if (bx !== b) await bx.close().catch(() => {}); bx = nb; } catch {} } }
+  if (!second) { try { console.log('   cdp targets:', (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).text()).slice(0, 600)); } catch {} }
   assert.ok(second, 'a second native window with the terminal panel opened');
   await second.waitForSelector('[data-panel-window] [data-terminal] .xterm-helper-textarea', { timeout: 30000 }); await seen(second, 'conpty-42');
   await second.locator('[data-panel-window] .xterm-helper-textarea').first().focus(); await second.keyboard.type('Write-Output ("second-window-" + (30+12))'); await second.keyboard.press('Enter'); await seen(second, 'second-window-42');
   const live = await call('pty.list', {}); assert.equal(live.sessions.filter((x) => !x.exited).length, 1, 'one shared session, not a second shell');
   await call('pty.kill', { id: live.sessions[0].id }); void id;
-  try { await b.close(); } catch {}
+  try { await bx.close(); } catch {} try { await b.close(); } catch {}
 });
 kill(p2); await sleep(3000);
 

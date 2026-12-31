@@ -96,9 +96,11 @@ async fn sc_open_panel(app: tauri::AppHandle, panel: String, repo: String) -> Re
     if !["terminal", "output", "problems"].contains(&panel.as_str()) { return Err("Unknown panel.".into()); }
     let label = format!("panel-{panel}");
     if let Some(w) = app.get_webview_window(&label) { let _ = w.unminimize(); return w.set_focus().map_err(|e| e.to_string()); }
-    let q = format!("index.html?panel={panel}&repo={}", repo.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect::<String>());
+    // The panel and workspace are handed to the new window as an initialization script (a query string on a Tauri app path is not reliable).
+    let safe_repo: String = repo.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
+    let init = format!("window.__SC_PANEL__ = {};", serde_json::json!({ "panel": panel, "repo": safe_repo }));
     let title = match panel.as_str() { "terminal" => "Terminal", "output" => "Output", _ => "Problems" };
-    let mut b = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(q.into())).title(format!("{title} - Cindrix Source Control")).inner_size(820.0, 460.0).min_inner_size(360.0, 200.0).decorations(true).resizable(true);
+    let mut b = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App("index.html".into())).initialization_script(&init).title(format!("{title} - Cindrix Source Control")).inner_size(820.0, 460.0).min_inner_size(360.0, 200.0).decorations(true).resizable(true);
     let mut placed = false;
     if let Some((x, y, w, h)) = load_panel_state(&app, &panel) { if on_a_monitor(&app, x, y, w, h) { b = b.inner_size(w as f64, h as f64).position(x as f64, y as f64); placed = true; } }
     if !placed { b = b.center(); }
